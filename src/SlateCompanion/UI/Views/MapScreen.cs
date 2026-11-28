@@ -52,6 +52,10 @@ public sealed class MapScreen : ViewBase
     readonly TextBlock coords = Ui.Text("—", "faint mono");
     readonly TextBlock clock = Ui.Text("", "mono");
     Border clockBox = null!;
+    readonly TextBlock bloodMoon = Ui.Text("", "mono");
+    Border bloodMoonBox = null!;
+    TimeSpan? bmBase;
+    DateTime bmBaseAt;
     readonly StackPanel layerList = new() { Spacing = 2 };
     readonly StackPanel details = new() { Spacing = 6 };
     readonly TextBlock liveInfo = Ui.Text("Live position: waiting for Savage Wind", "muted small");
@@ -84,9 +88,14 @@ public sealed class MapScreen : ViewBase
         mapArea.Children.Add(canvas);
         mapArea.Children.Add(zoomBox);
         mapArea.Children.Add(coordBox);
-        // the game's time of day, while the live position is on
-        clockBox = new Border { Child = clock, Background = new SolidColorBrush(Color.Parse("#D9071116")), BorderBrush = Ui.Brush("Line"), BorderThickness = new Thickness(1), CornerRadius = new CornerRadius(8), Padding = new Thickness(12, 6), Margin = new Thickness(12), HorizontalAlignment = HorizontalAlignment.Right, VerticalAlignment = VerticalAlignment.Top, IsVisible = false };
-        mapArea.Children.Add(clockBox);
+        // the game's time of day, while the live position is on; an estimate of the next Blood Moon just below it
+        clockBox = new Border { Child = clock, Background = new SolidColorBrush(Color.Parse("#D9071116")), BorderBrush = Ui.Brush("Line"), BorderThickness = new Thickness(1), CornerRadius = new CornerRadius(8), Padding = new Thickness(12, 6), Margin = new Thickness(0), HorizontalAlignment = HorizontalAlignment.Right, VerticalAlignment = VerticalAlignment.Top, IsVisible = false };
+        bloodMoonBox = new Border { Child = bloodMoon, Background = new SolidColorBrush(Color.Parse("#D9071116")), BorderBrush = Ui.Brush("Line"), BorderThickness = new Thickness(1), CornerRadius = new CornerRadius(8), Padding = new Thickness(12, 6), Margin = new Thickness(0), HorizontalAlignment = HorizontalAlignment.Right, VerticalAlignment = VerticalAlignment.Top, IsVisible = false };
+        ToolTip.SetTip(bloodMoonBox, "≈ estimate from your save's Blood Moon timer. A Blood Moon fires at midnight and can be delayed, so this is not an exact countdown.");
+        var clockStack = new StackPanel { Spacing = 6, Margin = new Thickness(12), HorizontalAlignment = HorizontalAlignment.Right, VerticalAlignment = VerticalAlignment.Top };
+        clockStack.Children.Add(clockBox);
+        clockStack.Children.Add(bloodMoonBox);
+        mapArea.Children.Add(clockStack);
 
         detailsPanel = Ui.Panel(details, "panel glow");
         detailsPanel.IsVisible = false;
@@ -375,6 +384,7 @@ public sealed class MapScreen : ViewBase
         }
         App.Progress.Changed += OnProgress;
         Restyle();
+        RecalibrateBloodMoon();
         if (arg is string focus)
         {
             var it = canvas.Items.FirstOrDefault(i => i.Id == focus && i.Shape != MarkShape.Circle) ?? canvas.Items.FirstOrDefault(i => i.Id == focus);
@@ -404,13 +414,39 @@ public sealed class MapScreen : ViewBase
     void OnProgress()
     {
         Restyle();
+        RecalibrateBloodMoon();
         if (selected != null && details.Children.Count > 0 && selected.Tag is not Pin) Select(selected);  // the done state shown may have changed
+    }
+
+    /// <summary>Snap the countdown back to the value derived from the save's Blood Moon timer.</summary>
+    void RecalibrateBloodMoon()
+    {
+        if (App.Progress.Stats.TryGetValue("bloodMoonTimer", out double timer) && BloodMoonEstimate.TryRemaining(timer, out var value))
+        {
+            bmBase = value;
+            bmBaseAt = DateTime.UtcNow;
+        }
+        else bmBase = null;
+        RefreshBloodMoon();
+    }
+
+    /// <summary>Tick the estimate down with wall-clock time; it only shows while the clock shows and a timer is known.</summary>
+    void RefreshBloodMoon()
+    {
+        if (!clockBox.IsVisible || bmBase is not { } value)
+        {
+            bloodMoonBox.IsVisible = false;
+            return;
+        }
+        var remaining = value - (DateTime.UtcNow - bmBaseAt);
+        bloodMoon.Text = "≈ " + BloodMoonEstimate.Format(remaining < TimeSpan.Zero ? TimeSpan.Zero : remaining);
+        bloodMoonBox.IsVisible = true;
     }
 
     void RestartLive()
     {
         liveTimer?.Stop();
-        if (!App.Progress.Settings.LiveEnabled) { liveInfo.Text = "Live position: off (Saves & settings)"; canvas.Live = null; canvas.Hour = null; clockBox.IsVisible = false; return; }
+        if (!App.Progress.Settings.LiveEnabled) { liveInfo.Text = "Live position: off (Saves & settings)"; canvas.Live = null; canvas.Hour = null; clockBox.IsVisible = false; RefreshBloodMoon(); return; }
         liveTimer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(1000) };
         liveTimer.Tick += async (_, _) => await PollLive();
         liveTimer.Start();
@@ -454,12 +490,14 @@ public sealed class MapScreen : ViewBase
                 liveInfo.Text = $"● Live  x {x:0} · z {z:0}" + (hour is double h ? $" · {Clock(h)}" : "");
                 clockBox.IsVisible = hour != null;
                 if (hour is double hh) clock.Text = $"{Clock(hh)}  {PartOfDay(hh)}";
+                RefreshBloodMoon();
                 liveInfo.Foreground = Ui.Brush("Glow");
             }
             else
             {
                 if (canvas.Live != null || canvas.Hour != null) { canvas.Live = null; canvas.Hour = null; canvas.Redraw(); }
                 clockBox.IsVisible = false;
+                RefreshBloodMoon();
                 liveInfo.Text = "Live: " + (r["error"]?.GetValue<string>() ?? "waiting for Savage Wind");
                 liveInfo.Foreground = Ui.Brush("Muted");
             }
