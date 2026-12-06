@@ -47,6 +47,8 @@
     header nav { margin-left: auto; display: flex; gap: 18px; font-size: 14px; }
     header nav a { color: var(--muted); text-decoration: none; }
     header nav a:hover { color: var(--text); }
+    header nav a { white-space: nowrap; }
+    @media (max-width: 560px) { header { flex-wrap: wrap; } header nav { margin-left: 0; width: 100%; flex-wrap: wrap; gap: 6px 18px; } }
     .eyebrow { color: var(--orange); letter-spacing: .3em; font-size: 12px; font-weight: 700; }
     h1 { font-size: clamp(32px, 6vw, 56px); line-height: 1.1; margin: 8px 0 14px; letter-spacing: .02em; }
     .lead { color: var(--muted); font-size: 18px; max-width: 760px; }
