@@ -12,6 +12,12 @@
 - **Inventory**, **Armor & upgrades**, **Cooking** recipes, **Compendium**, **Tips**, search and the Zelda Dungeon TOTK guide.
 - **Play** (with Clear Skies if you use it) and **Save files**: slot pictures and places, back up and restore.
 
+### 🌐 Zelda Dungeon tab, built in everywhere
+- Pages now show in **Chromium that ships inside Slate Companion**, the same on Windows and Linux: no Edge WebView2 or WebKitGTK to install, and the tab can't come up blank on a system that lacks them.
+- The app's search and other overlays now draw over the page.
+- The first visit may show the site's "Verify you are human" box: tick it once and it's remembered.
+- The download is bigger for it (the Linux AppImage is about 195 MB).
+
 ### ⚠️ Not there for TOTK
 - No live Link position (the TOTK PC port has no companion socket): the map shows your last save spot.
 - Changing equipment, Link in 3D, the cooking simulator and save conversion are Breath of the Wild only.

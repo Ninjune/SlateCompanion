@@ -9,7 +9,8 @@ Slate Companion's own code is under the [MIT license](LICENSE). It uses the libr
 | [Avalonia](https://github.com/AvaloniaUI/Avalonia) | MIT | the window and every screen |
 | [SkiaSharp](https://github.com/mono/SkiaSharp) and HarfBuzzSharp | MIT | drawing, image decoding and encoding |
 | [Velopack](https://github.com/velopack/velopack) | MIT | the installer and updates |
-| [Avalonia.Controls.WebView](https://github.com/AvaloniaUI/Avalonia.Controls.WebView) | MIT | the Zelda Dungeon tab (it uses the system's own web engine: Edge WebView2 on Windows, WebKitGTK on Linux) |
+| [CefGlue](https://github.com/Deon-Berlin/CefGlue) (the CefGlue.Next packages; based on OutSystems/CefGlue) | MIT, © Xilium CefGlue Authors | the Zelda Dungeon tab's browser; `src/Xilium.CefGlue.Avalonia` is its Avalonia control, adapted to Avalonia 12 (see the README there) |
+| [Chromium Embedded Framework](https://bitbucket.org/chromiumembedded/cef) and [Chromium](https://www.chromium.org/) | BSD-3-Clause (CEF), Chromium's own licenses for its parts | the browser engine shipped next to the program (`libcef`, `.pak` files, `locales`); CEF's license is shipped as `CEF-LICENSE.txt`; Chromium's: [chromium.googlesource.com/chromium/src/+/main/LICENSE](https://chromium.googlesource.com/chromium/src/+/main/LICENSE) |
 | [ZstdSharp](https://github.com/oleg-st/ZstdSharp) | MIT | reading Tears of the Kingdom's compressed game files |
 | .NET runtime | MIT | everything |
 

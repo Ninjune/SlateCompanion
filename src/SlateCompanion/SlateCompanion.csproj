@@ -18,6 +18,7 @@
     <ConcurrentGarbageCollection>false</ConcurrentGarbageCollection>
     <TieredPGO>true</TieredPGO>
     <UseSystemResourceKeys>true</UseSystemResourceKeys>
+    <SlateCefVersion>156.0.15</SlateCefVersion>
   </PropertyGroup>
 
   <ItemGroup>
@@ -29,7 +30,6 @@
     <PackageReference Include="Avalonia" Version="12.1.6" />
     <PackageReference Include="Avalonia.Desktop" Version="12.1.6" />
     <PackageReference Include="Avalonia.Themes.Fluent" Version="12.1.6" />
-    <PackageReference Include="Avalonia.Controls.WebView" Version="12.1.2" />
     <PackageReference Include="Velopack" Version="1.2.161" />
     <PackageReference Include="ZstdSharp.Port" Version="0.9.1" />
   </ItemGroup>
@@ -40,5 +40,74 @@
     <Content Include="Data\**\*" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
     <Compile Remove="Data\**" />
   </ItemGroup>
+
+  <!-- The Zelda Dungeon tab's browser: Chromium (CEF), built in, through a vendored CefGlue Avalonia control. -->
+  <ItemGroup>
+    <ProjectReference Include="..\Xilium.CefGlue.Avalonia\Xilium.CefGlue.Avalonia.csproj" />
+  </ItemGroup>
+
+  <!--
+    Chromium's own files go next to the program, on build and on publish: the runtime for the target RID (the host's
+    when none is given). Its resources (.pak, icudtl.dat, locales) sit in the program's folder, where Chromium looks
+    first; only the en-US locale is kept, and the setuid sandbox helper is left out (the app runs Chromium with no
+    sandbox, like the CefGlue control requires on Linux).
+  -->
+  <PropertyGroup>
+    <SlateCefRid Condition="'$(RuntimeIdentifier)' != ''">$(RuntimeIdentifier)</SlateCefRid>
+    <SlateCefRid Condition="'$(SlateCefRid)' == '' And $([MSBuild]::IsOSPlatform('Windows'))">win-x64</SlateCefRid>
+    <SlateCefRid Condition="'$(SlateCefRid)' == '' And $([MSBuild]::IsOSPlatform('Linux'))">linux-x64</SlateCefRid>
+    <SlateCefRid Condition="'$(SlateCefRid)' == '' And $([MSBuild]::IsOSPlatform('OSX'))">osx-arm64</SlateCefRid>
+  </PropertyGroup>
+
+  <Target Name="SlateCefFiles">
+    <ItemGroup>
+      <_SlateCefSrc Include="$(NuGetPackageRoot)cef.runtime.$(SlateCefRid)/$(SlateCefVersion)/CEF/$(SlateCefRid)/**/*" />
+      <_SlateCefSrc Remove="@(_SlateCefSrc)" Condition="'%(Filename)' == 'chrome-sandbox'" />
+      <_SlateCefSrc Remove="@(_SlateCefSrc)" Condition="$([System.String]::Copy('%(RecursiveDir)').Contains('locales')) And '%(Filename)' != 'en-US'" />
+      <_SlateCef Include="@(_SlateCefSrc)" Dest="$([System.String]::Copy('%(RecursiveDir)').Replace('Resources/', '').Replace('Resources\', ''))" />
+    </ItemGroup>
+    <Error Condition="'@(_SlateCef)' == ''" Text="Chromium (cef.runtime.$(SlateCefRid) $(SlateCefVersion)) isn't in $(NuGetPackageRoot): restore the project first." />
+  </Target>
+
+  <Target Name="SlateCefCopyBuild" AfterTargets="Build" DependsOnTargets="SlateCefFiles">
+    <Copy SourceFiles="@(_SlateCef)" DestinationFiles="@(_SlateCef->'$(OutDir)%(Dest)%(Filename)%(Extension)')" SkipUnchangedFiles="true" />
+    <Copy SourceFiles="$(NuGetPackageRoot)cef.runtime.$(SlateCefRid)/$(SlateCefVersion)/LICENSE.txt" DestinationFiles="$(OutDir)CEF-LICENSE.txt" SkipUnchangedFiles="true" />
+    <ItemGroup><_SlateCefExtraLocale Include="$(OutDir)locales/*.pak" Exclude="$(OutDir)locales/en-US.pak" /></ItemGroup>
+    <Delete Files="@(_SlateCefExtraLocale);$(OutDir)chrome-sandbox" />
+    <SlateStackReserve Condition="$(SlateCefRid.StartsWith('win'))" Exe="$(OutDir)$(AssemblyName).exe" />
+  </Target>
+
+  <Target Name="SlateCefCopyPublish" AfterTargets="Publish" DependsOnTargets="SlateCefFiles">
+    <Copy SourceFiles="@(_SlateCef)" DestinationFiles="@(_SlateCef->'$(PublishDir)%(Dest)%(Filename)%(Extension)')" SkipUnchangedFiles="true" />
+    <Copy SourceFiles="$(NuGetPackageRoot)cef.runtime.$(SlateCefRid)/$(SlateCefVersion)/LICENSE.txt" DestinationFiles="$(PublishDir)CEF-LICENSE.txt" SkipUnchangedFiles="true" />
+    <ItemGroup><_SlateCefExtraLocaleP Include="$(PublishDir)locales/*.pak" Exclude="$(PublishDir)locales/en-US.pak" /></ItemGroup>
+    <Delete Files="@(_SlateCefExtraLocaleP);$(PublishDir)chrome-sandbox" />
+    <SlateStackReserve Condition="$(SlateCefRid.StartsWith('win'))" Exe="$(PublishDir)$(AssemblyName).exe" />
+  </Target>
+
+  <!--
+    Chromium's helper processes are this same program (started with type=renderer and so on). On Windows their main
+    thread needs an 8 MB stack, as Chrome's own exe has (Windows gives 1 MB by default): set it in the exe's PE header,
+    the same thing editbin /stack:8388608 does.
+  -->
+  <UsingTask TaskName="SlateStackReserve" TaskFactory="RoslynCodeTaskFactory" AssemblyFile="$(MSBuildToolsPath)/Microsoft.Build.Tasks.Core.dll">
+    <ParameterGroup><Exe ParameterType="System.String" Required="true" /></ParameterGroup>
+    <Task>
+      <Code Type="Fragment" Language="cs"><![CDATA[
+        if (!System.IO.File.Exists(Exe)) { Log.LogWarning("No " + Exe + " to set the stack size of"); return true; }
+        var b = System.IO.File.ReadAllBytes(Exe);
+        int pe = System.BitConverter.ToInt32(b, 0x3C);
+        if (System.BitConverter.ToUInt32(b, pe) != 0x00004550) { Log.LogError(Exe + " isn't a PE file"); return false; }
+        int opt = pe + 24;
+        ushort magic = System.BitConverter.ToUInt16(b, opt);
+        int at = opt + 72; // SizeOfStackReserve: 8 bytes in PE32+, 4 in PE32
+        const long size = 8 * 1024 * 1024;
+        if (magic == 0x20B) System.BitConverter.GetBytes(size).CopyTo(b, at);
+        else System.BitConverter.GetBytes((int)size).CopyTo(b, at);
+        System.IO.File.WriteAllBytes(Exe, b);
+        Log.LogMessage(MessageImportance.High, "Main thread stack of " + System.IO.Path.GetFileName(Exe) + " set to 8 MB for Chromium");
+      ]]></Code>
+    </Task>
+  </UsingTask>
 
 </Project>

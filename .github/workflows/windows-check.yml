@@ -1,4 +1,5 @@
-# Builds for Windows, runs the TOTK self-test, and starts the app once in each game's look (screenshots as artifacts).
+# Builds for Windows, runs the TOTK self-test, opens the Zelda Dungeon tab in the built-in Chromium, and starts the
+# app once in each game's look (screenshots as artifacts).
 # No game files on the runner: both games show their first-start screens.
 name: Windows check
 
@@ -52,6 +53,25 @@ jobs:
           foreach ($want in 'savagewindrecomp\savagewind.exe', 'totk-pc-recomp\TotK', 'savage-wind\savagewind.exe', 'Nintendo Switch\totk') {
             if (-not $out.Contains($want)) { Write-Error "not found: $want"; exit 1 }
           }
+
+      - name: Zelda Dungeon tab in the built-in Chromium
+        shell: pwsh
+        run: |
+          # (the website may show its "are you human" page to a fresh profile: any page drawn by Chromium will do)
+          $env:SLATECOMPANION_DATA = "$PWD\web"; $env:SLATE_ZD_UNLOAD_SECONDS = '3'; $env:SLATE_WEB_WAIT = '20'
+          Start-Process publish\SlateCompanion.exe -ArgumentList '--botw', '--web-check', "`"$PWD\web-shots`"" -Wait -RedirectStandardOutput web.txt
+          $out = Get-Content web.txt -Raw
+          $out
+          if (-not $out.Contains('chromium present, page opened 1, closed 1')) { Get-Content "$PWD\web\logs\*.log" -ErrorAction SilentlyContinue; exit 1 }
+          Add-Type -AssemblyName System.Drawing
+          $bmp = [System.Drawing.Bitmap]::FromFile("$PWD\web-shots\zeldadungeon.png")
+          $colours = @{}
+          for ($x = 300; $x -lt 1300; $x += 4) { for ($y = 250; $y -lt 750; $y += 4) { $colours[$bmp.GetPixel($x, $y).ToArgb()] = 1 } }
+          $bmp.Dispose()
+          "colours in the page: $($colours.Count)"
+          if ($colours.Count -le 20) { Write-Error "the page looks blank"; exit 1 }
+          Copy-Item web-shots\zeldadungeon.png screenshot-zeldadungeon.png
+          Copy-Item web-shots\zeldadungeon-search.png screenshot-zeldadungeon-search.png
 
       - name: Start it in each game's look
         shell: pwsh

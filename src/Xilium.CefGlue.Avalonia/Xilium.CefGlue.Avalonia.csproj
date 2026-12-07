@@ -1,0 +1,16 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <RootNamespace>Xilium.CefGlue.Avalonia</RootNamespace>
+    <AssemblyName>Xilium.CefGlue.Avalonia</AssemblyName>
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+    <Nullable>disable</Nullable>
+    <ImplicitUsings>disable</ImplicitUsings>
+    <NoWarn>$(NoWarn);CS0618;CS8632;CS0067</NoWarn>
+  </PropertyGroup>
+  <ItemGroup>
+    <PackageReference Include="Avalonia" Version="12.1.6" />
+    <PackageReference Include="CefGlue.Next.Common" Version="156.8078.80" />
+    <PackageReference Include="CefGlue.Next.BrowserProcess.Core" Version="156.8078.80" />
+  </ItemGroup>
+</Project>

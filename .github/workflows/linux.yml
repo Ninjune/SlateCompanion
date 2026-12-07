@@ -57,7 +57,8 @@ jobs:
           name: releases-linux
           path: releases/
 
-  # A desktop-like runner: the app starts under a virtual display and draws its first-start screen.
+  # A desktop-like runner: the app starts under a virtual display and draws its first-start screen, and the Zelda
+  # Dungeon tab opens a page in the Chromium that ships inside the AppImage.
   test:
     needs: build
     runs-on: ubuntu-24.04
@@ -83,6 +84,17 @@ jobs:
           export SLATECOMPANION_DATA="$PWD/profile-totk"
           xvfb-run -a -s "-screen 0 1440x900x24" bash -c "\"$APP\" --totk & pid=\$!; sleep 15; import -window root screenshot-totk.png; kill \$pid || true"
           test -s screenshot-totk.png
+      - name: Zelda Dungeon tab in the built-in Chromium
+        run: |
+          APP="$(find "$PWD/squashfs-root" -name SlateCompanion -type f -perm -u+x | head -n1)"
+          # (the website may show its "are you human" page to a fresh profile: any page drawn by Chromium will do)
+          export SLATECOMPANION_DATA="$PWD/web" SLATE_ZD_UNLOAD_SECONDS=3 SLATE_WEB_WAIT=20
+          xvfb-run -a -s "-screen 0 1440x900x24" "$APP" --botw --web-check "$PWD/web-shots" | tee web.txt
+          grep -qF "chromium present, page opened 1, closed 1" web.txt
+          colours=$(convert web-shots/zeldadungeon.png -crop 1000x500+300+250 -format %k info:)
+          echo "colours in the page: $colours"; test "$colours" -gt 20
+          cp web-shots/zeldadungeon.png screenshot-zeldadungeon.png
+          cp web-shots/zeldadungeon-search.png screenshot-zeldadungeon-search.png
       - name: Finds games installed by Recomp Launcher and Quiver Launcher
         run: |
           APP="$(find "$PWD/squashfs-root" -name SlateCompanion -type f -perm -u+x | head -n1)"

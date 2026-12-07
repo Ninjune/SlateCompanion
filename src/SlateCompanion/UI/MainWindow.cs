@@ -145,8 +145,6 @@ public sealed class MainWindow : Window
             HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Bottom, IsVisible = false,
         };
         search = new SearchOverlay(Go);
-        // (a web page is a native window drawn above everything of the app's: it steps aside while the search is open)
-        search.PropertyChanged += (_, e) => { if (e.Property == IsVisibleProperty) (views.GetValueOrDefault("zeldadungeon") as ZeldaDungeonView)?.Cover(search.IsVisible); };
         // Nothing works without the player's game files: until they're linked and built, this covers the app.
         setup = new SetupOverlay(() => { views.Clear(); Go("home"); Toast("Built from your game files"); });
 
@@ -204,6 +202,39 @@ public sealed class MainWindow : Window
         }
         int si = Array.IndexOf(Program.Args, "--screenshots");
         if (si >= 0 && si + 1 < Program.Args.Length) Opened += async (_, _) => await Screenshots(Program.Args[si + 1]);
+        int wi = Array.IndexOf(Program.Args, "--web-check");
+        if (wi >= 0 && wi + 1 < Program.Args.Length) Opened += async (_, _) => await WebCheck(Program.Args[wi + 1]);
+    }
+
+    /// <summary>
+    /// --web-check &lt;folder&gt;: opens the Zelda Dungeon tab (Chromium), saves a picture of it once the page has had time
+    /// to draw (SLATE_WEB_WAIT seconds, 20 by default) and one with the search open over it, leaves the tab, waits for
+    /// the page to be closed (SLATE_ZD_UNLOAD_SECONDS), prints what happened and quits. For checking Chromium on each system.
+    /// </summary>
+    async Task WebCheck(string folder)
+    {
+        Directory.CreateDirectory(folder);
+        await Task.Delay(2500);
+        setup.IsVisible = false;  // (the tab needs no game files: checked on machines that have none)
+        Go("zeldadungeon");
+        await Task.Delay(TimeSpan.FromSeconds(int.TryParse(Environment.GetEnvironmentVariable("SLATE_WEB_WAIT"), out var w) && w > 0 ? w : 20));
+        Shot("zeldadungeon.png");
+        search.Open();
+        await Task.Delay(800);
+        Shot("zeldadungeon-search.png");
+        search.Close();
+        Go("home");
+        await Task.Delay(TimeSpan.FromSeconds((int.TryParse(Environment.GetEnvironmentVariable("SLATE_ZD_UNLOAD_SECONDS"), out var u) && u > 0 ? u : 30) + 3));
+        Report($"chromium {(Chromium.Present ? "present" : "missing")}, page opened {ZeldaDungeonView.Loads}, closed {ZeldaDungeonView.Unloads}");
+        Close();
+
+        void Shot(string name)
+        {
+            using var rtb = new Avalonia.Media.Imaging.RenderTargetBitmap(new PixelSize((int)Bounds.Width, (int)Bounds.Height));
+            rtb.Render(this);
+            rtb.Save(Path.Combine(folder, name));
+        }
+        static void Report(string text) { Console.WriteLine("web-check: " + text); Log.Info("web-check: " + text); }
     }
 
     /// <summary>--screenshots &lt;folder&gt;: opens every screen in turn, saves a picture of each, then quits (for checking the UI).</summary>
@@ -229,9 +260,7 @@ public sealed class MainWindow : Window
             ["map"] = Program.Demo ? "T06" : "Memory_Demo126_0",["quests"] = ("walkthrough", "vah-medoh"), ["shrines"] = App.Data.Markers.First(m => m.Type == "shrine").Id,
             ["cooking"] = ("ingredient", "Item_Fruit_A"), ["compendium"] = bear, ["armor"] = App.Data.Armor.Armor.FirstOrDefault(a => a.Name.Contains("Hylian Hood"))?.Id,
         };
-        // (not the website; only its "can't be shown here" note, drawn by the app, when Linux has no WebKitGTK)
-        bool zdNote = OperatingSystem.IsLinux() && !ZeldaDungeonView.WebKitGtkInstalled();
-        foreach (var id in Nav.Select(n => n.id).Where(id => id != "zeldadungeon" || zdNote).Append("settings"))
+        foreach (var id in Nav.Select(n => n.id).Where(id => id != "zeldadungeon").Append("settings"))  // (not a website)
         {
             Go(id, samples.GetValueOrDefault(id));
             await Task.Delay(id == "map" ? 3500 : 900);

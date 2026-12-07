@@ -21,6 +21,9 @@ public static class Program
     [STAThread]
     public static int Main(string[] args)
     {
+        // Chromium's helper processes (the Zelda Dungeon tab's renderer, GPU and network processes) are this program
+        // started again with --type=...: they run Chromium's code and exit, before anything else here starts.
+        if (args.Any(a => a.StartsWith("--type=", StringComparison.Ordinal))) { Xilium.CefGlue.BrowserProcess.CefSubProcess.Run(args, true); return 0; }
         // The installer's hooks (install, update, uninstall) run here and exit; a normal start just continues.
         Velopack.VelopackApp.Build().Run();
         Args = args;

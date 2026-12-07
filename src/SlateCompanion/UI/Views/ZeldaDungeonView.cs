@@ -1,19 +1,20 @@
 using System.Text.Json;
 using Avalonia;
 using Avalonia.Controls;
-using Avalonia.Input.Platform;
 using Avalonia.Layout;
-using Avalonia.Platform;
 using Avalonia.Threading;
+using Xilium.CefGlue;
+using Xilium.CefGlue.Avalonia;
+using Xilium.CefGlue.Common.Handlers;
 
 namespace SlateCompanion.UI.Views;
 
 /// <summary>
-/// Zelda Dungeon's own website, shown as it is in the system's web engine (WebView2 on Windows, WebKitGTK on Linux).
+/// Zelda Dungeon's own website, shown as it is in Chromium, which ships with the app (the same on every system).
 /// Nothing from it is copied into the app. It costs nothing until it's opened. Whenever this screen isn't showing
-/// (another screen, another window has the focus) the page is hidden, which the engine throttles; 30 seconds later
-/// it's closed outright, web processes and all (a hidden page with ads still uses some CPU). Minimized, or with Savage
-/// Wind running, it's closed at once. Coming back reloads the page it was on, scrolled to where it was.
+/// the page is hidden (Chromium stops drawing it); 30 seconds later it's closed outright, renderer and all (a hidden
+/// page with ads still uses some CPU). Minimized, or with Savage Wind running, it's closed at once. Coming back
+/// reloads the page it was on, scrolled to where it was.
 /// </summary>
 public sealed class ZeldaDungeonView : ViewBase
 {
@@ -25,17 +26,16 @@ public sealed class ZeldaDungeonView : ViewBase
     static readonly TimeSpan UnloadAfter = int.TryParse(Environment.GetEnvironmentVariable("SLATE_ZD_UNLOAD_SECONDS"), out var t) && t > 0 ? TimeSpan.FromSeconds(t) : TimeSpan.FromSeconds(30);
     public static int Loads, Unloads;  // (for tests: how often the page was created and closed)
 
-    readonly Border host = new();
+    readonly Border host = new() { ClipToBounds = true };
     readonly TextBlock address = new() { VerticalAlignment = VerticalAlignment.Center, TextTrimming = Avalonia.Media.TextTrimming.CharacterEllipsis };
     readonly DispatcherTimer unloadTimer = new() { Interval = UnloadAfter };
     Button back = null!, forward = null!;
-    NativeWebView? web;
+    AvaloniaCefBrowser? web;
     Uri last = new(HomeUrl);
-    bool covered;
     double scrollY;  // where the page was scrolled to when it was last hidden (restored after a reload)
     Uri? scrollFor;
     // A link to another website, or one that wanted a new window: shown in a bar, opened in the browser only when the
-    // player asks. (Never by itself: on Linux, WebKitGTK reports every ad frame's loads too, and each would open a tab.)
+    // player asks. (Never by itself: every ad frame's loads would open tabs.)
     readonly Border notice = new() { IsVisible = false, Padding = new Thickness(12, 8), Margin = new Thickness(0, 0, 0, 10), CornerRadius = new CornerRadius(8) };
     readonly TextBlock noticeText = new() { VerticalAlignment = VerticalAlignment.Center, TextTrimming = Avalonia.Media.TextTrimming.CharacterEllipsis };
     Button noticeBack = null!;
@@ -52,9 +52,10 @@ public sealed class ZeldaDungeonView : ViewBase
     {
         back = Ui.Button("Back", () => web?.GoBack(), "small ghost");
         forward = Ui.Button("Forward", () => web?.GoForward(), "small ghost");
-        var reload = Ui.Button("Reload", () => { if (web == null) Load(); else web.Refresh(); }, "small ghost");
+        var reload = Ui.Button("Reload", () => { if (web == null) Load(); else web.Reload(); }, "small ghost");
         var homeBtn = Ui.Button(homeLabel, () => Navigate(new Uri(home)), "small ghost");
-        var toBrowser = Ui.Button("Open in your browser", () => ErrorWindow.OpenPath(web?.Source?.ToString() ?? last.ToString()), "small");
+        var toBrowser = Ui.Button("Open in your browser", () => ErrorWindow.OpenPath(Current?.ToString() ?? last.ToString()), "small");
+        back.IsEnabled = forward.IsEnabled = false;
         var bar = new Grid { ColumnDefinitions = new ColumnDefinitions("Auto,*,Auto"), Margin = new Thickness(0, 0, 0, 10) };
         bar.Children.Add(Ui.Row(6, back, forward, reload, homeBtn));
         address.Margin = new Thickness(12, 0);
@@ -78,97 +79,89 @@ public sealed class ZeldaDungeonView : ViewBase
         return Rows.Page(Ui.Header("Zelda Dungeon", note), body);
     }
 
-    /// <summary>Opens a Zelda Dungeon page in this tab (or, where the system has no web engine, in the browser).</summary>
+    /// <summary>Opens a Zelda Dungeon page in this tab.</summary>
     public static void Open(string url) => App.Main.Go("zeldadungeon", url);
+
+    Uri? Current => web?.Address is { Length: > 0 } a && Uri.TryCreate(a, UriKind.Absolute, out var u) ? u : null;
 
     protected override void OnShown(object? arg)
     {
         unloadTimer.Stop();
-        if (arg is string s && Uri.TryCreate(s, UriKind.Absolute, out var u)) { last = u; if (web != null) web.Navigate(u); }
+        if (arg is string s && Uri.TryCreate(s, UriKind.Absolute, out var u)) { last = u; if (web != null) web.Address = u.ToString(); }
         if (web == null) Load();
-        else if (!covered) web.IsVisible = true;
+        else if (host.Child != web) host.Child = web;  // (back in the window: Chromium draws it again)
     }
 
     public override void OnHidden()
     {
         if (web == null) return;
         RememberScroll(web);
-        web.IsVisible = false;
         // minimized, or the game is what has the focus: give everything back now
         if (App.Main.WindowState == WindowState.Minimized) { Unload("minimized"); return; }
+        // (the game switch: this window is being replaced by the other game's)
+        if (TopLevel.GetTopLevel(this) is Window own && own != App.Main) { Unload("the other game was picked"); return; }
         if (Launcher.GameRunning()) { Unload("Savage Wind is running"); return; }
+        host.Child = null;  // (out of the window: Chromium is told the page is hidden and stops drawing it)
         unloadTimer.Start();
-    }
-
-    /// <summary>Something of the app's is drawn on top (the search): a native page would cover it, so it steps aside.</summary>
-    public void Cover(bool on)
-    {
-        covered = on;
-        if (web != null) web.IsVisible = !on;
     }
 
     void Navigate(Uri u)
     {
         last = u;
-        if (web == null) Load(); else web.Navigate(u);
+        if (web == null) Load(); else web.Address = u.ToString();
     }
 
     void Load()
     {
-        // Linux: without WebKitGTK the page would open blank (the web view can't tell; it reports nothing), so look first
-        if (OperatingSystem.IsLinux() && !WebKitGtkInstalled())
+        if (Chromium.Start() is { } problem)
         {
-            host.Child = Unavailable(null);
-            Log.Info("Zelda Dungeon: WebKitGTK isn't installed");
+            host.Child = Unavailable(problem);
             return;
         }
-        var w = new NativeWebView { Source = last, IsVisible = !covered };
-        var info = TryInfo(w);
-        if (info is { IsSupported: false } || info is { IsInstalled: false })
-        {
-            host.Child = Unavailable(info.UnavailableReason);
-            return;
-        }
-        w.EnvironmentRequested += (_, e) =>
-        {
-            var folder = Path.Combine(App.Store.Folder, "web");
-            if (e is WindowsWebView2EnvironmentRequestedEventArgs w2) w2.UserDataFolder = folder;
-            else if (e is GtkWebViewEnvironmentRequestedEventArgs g) { g.BaseDataDirectory = folder; g.BaseCacheDirectory = Path.Combine(folder, "cache"); }
-        };
+        var w = new AvaloniaCefBrowser { Address = last.ToString() };
+        w.Settings.WindowlessFrameRate = 30;  // (plenty for reading; half the work of 60)
         // The page can never open anything outside this tab: no new windows, no browser, no other program. Only the
         // player's own press on "Open in your browser" does that.
         // New windows (target=_blank links, ads' pop-ups): always refused; a Zelda Dungeon page opens here instead,
         // anything else is dropped.
-        w.NewWindowRequested += (_, e) =>
+        w.LifeSpanHandler = new NoPopups(url => Dispatcher.UIThread.Post(() =>
         {
-            e.Handled = true;
-            if (e.Request is { } r && IsZeldaDungeon(r)) w.Navigate(r);
-        };
-        // Links the system would hand to another program (mailto:, app links…) are stopped. Web pages and frames load
-        // as in any browser (on Linux this also sees every ad frame, so it must never do more than cancel).
-        w.NavigationStarted += (_, e) =>
+            if (web == w && Uri.TryCreate(url, UriKind.Absolute, out var r) && IsZeldaDungeon(r)) Navigate(r);
+        }));
+        // Links the system would hand to another program (mailto:, app links…) are stopped; web pages and frames load
+        // as in any browser. Downloads aren't handled, so Chromium drops them.
+        w.RequestHandler = new WebOnly();
+        w.AddressChanged += (_, a) => Dispatcher.UIThread.Post(() => { if (web == w) address.Text = a; });
+        w.LoadEnd += (_, e) =>
         {
-            if (e.Request is { } r && r.Scheme is not ("http" or "https" or "about" or "data" or "blob")) e.Cancel = true;
+            if (!e.Frame.IsMain) return;
+            var url = e.Frame.Url;
+            Dispatcher.UIThread.Post(() => PageLoaded(w, url));
         };
-        w.NavigationCompleted += async (_, _) =>
+        w.LoadingStateChange += (_, e) => Dispatcher.UIThread.Post(() =>
         {
-            if (w.Source is { } s && IsZeldaDungeon(s)) { last = s; if (outside != null && noticeBack.IsVisible) HideNotice(); }
-            else if (w.Source is { Scheme: "http" or "https" } other) ShowNotice(other, $"You're on {other.Host}, outside Zelda Dungeon.", left: true);
-            if (scrollFor != null && scrollFor == w.Source && scrollY > 0)
-            {
-                scrollFor = null;
-                try { await w.InvokeScript($"window.scrollTo(0, {scrollY.ToString(System.Globalization.CultureInfo.InvariantCulture)})"); } catch (Exception) { }
-            }
-            address.Text = w.Source?.ToString() ?? "";
-            back.IsEnabled = w.CanGoBack;
-            forward.IsEnabled = w.CanGoForward;
-        };
-        w.ProcessTerminated += (_, e) => { Log.Warn("Zelda Dungeon page stopped: " + e.Reason); Unload("its web process stopped"); };
+            if (web != w) return;
+            back.IsEnabled = e.CanGoBack;
+            forward.IsEnabled = e.CanGoForward;
+        });
         web = w;
         host.Child = w;
         address.Text = last.ToString();
         Loads++;
-        Log.Info($"Zelda Dungeon: page opened ({(info != null ? $"{info.Type} {info.Version}" : "web engine")})");
+        Log.Info("Zelda Dungeon: page opened");
+    }
+
+    void PageLoaded(AvaloniaCefBrowser w, string url)
+    {
+        if (web != w || !Uri.TryCreate(url, UriKind.Absolute, out var s)) return;
+        if (IsZeldaDungeon(s)) { last = s; if (outside != null && noticeBack.IsVisible) HideNotice(); }
+        else if (s.Scheme is "http" or "https") ShowNotice(s, $"You're on {s.Host}, outside Zelda Dungeon.", left: true);
+        if (scrollFor != null && scrollFor == s && scrollY > 0)
+        {
+            scrollFor = null;
+            try { w.ExecuteJavaScript($"window.scrollTo(0, {scrollY.ToString(System.Globalization.CultureInfo.InvariantCulture)})"); } catch (Exception) { }
+        }
+        address.Text = url;
     }
 
     void ShowNotice(Uri u, string text, bool left)
@@ -181,84 +174,60 @@ public sealed class ZeldaDungeonView : ViewBase
 
     void HideNotice() { notice.IsVisible = false; outside = null; }
 
-    async void RememberScroll(NativeWebView w)
+    async void RememberScroll(AvaloniaCefBrowser w)
     {
         try
         {
-            var src = w.Source;
-            var y = await w.InvokeScript("window.scrollY");
-            if (double.TryParse(y?.Trim('"'), System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out var v)) { scrollY = v; scrollFor = src; }
+            var src = Current;
+            var y = await w.EvaluateJavaScript<double>("window.scrollY", timeout: TimeSpan.FromSeconds(2));
+            scrollY = y; scrollFor = src;
         }
         catch (Exception) { }  // (closed meanwhile, or a page that doesn't answer: it simply opens at the top)
     }
 
-    /// <summary>Closes the page and its web processes; the address is kept, so coming back reloads it.</summary>
+    /// <summary>Closes the page and its renderer; the address is kept, so coming back reloads it.</summary>
     void Unload(string why)
     {
         unloadTimer.Stop();
-        if (web == null) return;
-        if (web.Source is { } s && IsZeldaDungeon(s)) last = s;
-        host.Child = null;  // (taken out of the window, the web engine lets go of the page)
+        if (web is not { } w) return;
+        if (Current is { } s && IsZeldaDungeon(s)) last = s;
+        host.Child = null;
         web = null;
+        // (a moment later, so a scroll position being read can finish)
+        DispatcherTimer.RunOnce(() => { try { w.Dispose(); } catch (Exception e) { Log.Warn("Zelda Dungeon page close: " + e.Message); } }, TimeSpan.FromMilliseconds(300));
         Unloads++;
         Log.Info($"Zelda Dungeon: page closed ({why})");
     }
 
-    static bool? webKitGtk;
-
-    /// <summary>Linux: can WebKitGTK (the library the web view uses: 4.1, or the older 4.0) be loaded?</summary>
-    public static bool WebKitGtkInstalled()
-    {
-        if (webKitGtk is bool known) return known;
-        foreach (var lib in new[] { "libwebkit2gtk-4.1.so.0", "libwebkit2gtk-4.0.so.37" })
-            if (System.Runtime.InteropServices.NativeLibrary.TryLoad(lib, out var h))
-            {
-                System.Runtime.InteropServices.NativeLibrary.Free(h);
-                return (webKitGtk = true).Value;
-            }
-        return (webKitGtk = false).Value;
-    }
-
-    /// <summary>The command that installs WebKitGTK on this Linux (from /etc/os-release), or null.</summary>
-    static string? InstallCommand()
-    {
-        try
-        {
-            var os = File.ReadAllLines("/etc/os-release").Where(l => l.StartsWith("ID=") || l.StartsWith("ID_LIKE=")).SelectMany(l => l.Split('=', 2)[1].Trim('"').Split(' ')).ToHashSet();
-            if (os.Overlaps(["ubuntu", "debian", "linuxmint", "pop", "zorin", "elementary"])) return "sudo apt install libwebkit2gtk-4.1-0";
-            if (os.Overlaps(["fedora", "rhel", "centos", "nobara", "bazzite"])) return "sudo dnf install webkit2gtk4.1";
-            if (os.Overlaps(["arch", "manjaro", "endeavouros", "cachyos", "steamos"])) return "sudo pacman -S webkit2gtk-4.1";
-            if (os.Overlaps(["opensuse", "suse", "opensuse-tumbleweed"])) return "sudo zypper install libwebkit2gtk-4_1-0";
-        }
-        catch (Exception e) when (e is IOException or UnauthorizedAccessException) { }
-        return null;
-    }
-
-    static DetailedWebViewAdapterInfo? TryInfo(NativeWebView w)
-    {
-        try { return w.AdapterInfo is { } a ? WebViewAdapterInfo.GetAdapterInfo(a.Type) : null; }
-        catch (Exception) { return null; }
-    }
-
-    Control Unavailable(string? reason)
-    {
-        var why = OperatingSystem.IsLinux()
-            ? "Pages show inside Slate Companion with WebKitGTK (on most systems the package is called webkit2gtk-4.1 or libwebkit2gtk-4.1). Install it and open this tab again, or read Zelda Dungeon in your browser."
-            : "This computer has no web engine Slate Companion can use (on Windows it's Microsoft Edge WebView2). Install it and open this tab again, or read Zelda Dungeon in your browser.";
-        var s = Ui.Stack(10, Ui.Text("Zelda Dungeon can't be shown here", "h3"), new TextBlock { Text = why, TextWrapping = Avalonia.Media.TextWrapping.Wrap, MaxWidth = 560, HorizontalAlignment = HorizontalAlignment.Left },
-            reason is { Length: > 0 } ? Ui.Text(reason, "faint small") : new Control());
-        if (OperatingSystem.IsLinux() && InstallCommand() is { } cmd)
-        {
-            var box = new TextBox { Text = cmd, IsReadOnly = true, FontFamily = new Avalonia.Media.FontFamily("monospace"), MaxWidth = 560, HorizontalAlignment = HorizontalAlignment.Left };
-            s.Children.Add(Ui.Stack(4, Ui.Text("To install it, run this in a terminal, then open this tab again:", "small"),
-                Ui.Row(8, box, Ui.Button("Copy", () => { _ = TopLevel.GetTopLevel(this)?.Clipboard?.SetTextAsync(cmd); }, "small ghost"))));
-        }
-        s.Children.Add(Ui.Row(8, Ui.Button("Open in your browser", () => ErrorWindow.OpenPath(last.ToString()), "primary small"),
-            Ui.Button("Check again", () => { webKitGtk = null; Load(); }, "small ghost")));
-        return s;
-    }
+    Control Unavailable(string problem) => Ui.Stack(10,
+        Ui.Text("Zelda Dungeon can't be shown here", "h3"),
+        new TextBlock { Text = problem, TextWrapping = Avalonia.Media.TextWrapping.Wrap, MaxWidth = 560, HorizontalAlignment = HorizontalAlignment.Left },
+        Ui.Row(8, Ui.Button("Open in your browser", () => ErrorWindow.OpenPath(last.ToString()), "primary small")));
 
     static bool IsZeldaDungeon(Uri u) => u.Host.Equals(Host, StringComparison.OrdinalIgnoreCase) || u.Host.EndsWith("." + Host, StringComparison.OrdinalIgnoreCase);
+
+    /// <summary>No new windows: Chromium is told not to open one, and a Zelda Dungeon address is handed back to open here.</summary>
+    sealed class NoPopups(Action<string> openHere) : LifeSpanHandler
+    {
+        protected override bool OnBeforePopup(CefBrowser browser, CefFrame frame, int popupId, string targetUrl, string targetFrameName, CefWindowOpenDisposition targetDisposition,
+            bool userGesture, CefPopupFeatures popupFeatures, CefWindowInfo windowInfo, ref CefClient client, CefBrowserSettings settings, ref CefDictionaryValue extraInfo, ref bool noJavascriptAccess)
+        {
+            if (userGesture) openHere(targetUrl);
+            return true;
+        }
+    }
+
+    /// <summary>Only web pages: any other kind of link (one the system would give to another program) is cancelled.</summary>
+    sealed class WebOnly : RequestHandler
+    {
+        protected override bool OnBeforeBrowse(CefBrowser browser, CefFrame frame, CefRequest request, bool userGesture, bool isRedirect)
+            => !Web(request.Url);
+
+        // (middle-click or Ctrl-click, "open in a new tab": there are no tabs, so nothing)
+        protected override bool OnOpenUrlFromTab(CefBrowser browser, CefFrame frame, string targetUrl, CefWindowOpenDisposition targetDisposition, bool userGesture) => true;
+
+        static bool Web(string url) => Uri.TryCreate(url, UriKind.Absolute, out var u) && u.Scheme is "http" or "https" or "about" or "data" or "blob";
+    }
 }
 
 /// <summary>Which Zelda Dungeon page belongs to each walkthrough chapter, quest and shrine (Data/guides/zeldadungeon.json).</summary>
