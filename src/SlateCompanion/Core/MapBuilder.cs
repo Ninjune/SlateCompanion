@@ -51,14 +51,14 @@ public sealed class MapBuilder
     /// <summary>A romfs from the player's choice, or from a Savage Wind folder (its extracted/romfs).</summary>
     /// <summary>
     /// Breath of the Wild's game files on this PC: the folder chosen or found before, else the data folder of a copy of
-    /// Savage Wind the launchers know (Recomp Launcher, Quiver), so the 3D Link, the pot and save conversion find them
+    /// Savage Wind the launchers know (Recomp Launcher, Quiver), so the pot picture and save conversion find them
     /// even when the first start used one of those without writing a folder down.
     /// </summary>
     public static string? GameRomfs()
     {
         var s = App.Progress.Settings;
         if (FindRomfs(s.GameFilesFolder, s.SavageWindFolders) is { } r) return r;
-        // (the launchers' lists are read at most every half minute: the inventory asks on every redraw)
+        // (the launchers' lists are read at most every half minute: some screens ask on every redraw)
         if (DateTime.UtcNow - launcherAt < TimeSpan.FromSeconds(30)) return launcherRomfs;
         launcherAt = DateTime.UtcNow;
         launcherRomfs = null;

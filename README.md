@@ -28,9 +28,9 @@
 | ![Adventure log: completion, play time and the closest unfinished shrines and Korok seeds](docs/images/home.png) | ![The in-game map with the game's own icons and a captured-memory photo](docs/images/map.png) |
 | ![Cooking: the pot simulator with item icons and the game's description](docs/images/cooking.png) | ![The Hyrule Compendium with its photo and entry](docs/images/compendium.png) |
 | ![Quests with the game's own quest log](docs/images/quests.png) | ![Shrines with short solutions](docs/images/shrines.png) |
-| ![Korok seeds by map square and puzzle type](docs/images/koroks.png) | ![Inventory: Link in 3D in his current gear, with loadouts](docs/images/inventory.png) |
-| ![Armor and Great Fairy upgrades with a shopping list](docs/images/armor.png) | ![Guides and tips](docs/images/guides.png) |
-| ![Play: start Savage Wind, with Clear Skies if you use it](docs/images/launch.png) | ![Save files: slots, backups, import and export](docs/images/saves.png) |
+| ![Korok seeds by map square and puzzle type](docs/images/koroks.png) | ![Armor and Great Fairy upgrades with a shopping list](docs/images/armor.png) |
+| ![Guides and tips](docs/images/guides.png) | ![Play: start Savage Wind, with Clear Skies if you use it](docs/images/launch.png) |
+| ![Save files: slots, backups, import and export](docs/images/saves.png) | |
 
 The map, icons, item pictures, compendium photos, memory photos and in-game text in these screenshots were built from a legally obtained copy of the game, as they are on your PC. They're © Nintendo and aren't part of Slate Companion.
 
@@ -54,8 +54,6 @@ The map, icons, item pictures, compendium photos, memory photos and in-game text
 - **Cooking**: the game's own cooking pot (drawn from your game files): drag ingredients in or click them. It uses the game's own rules (checked against 617 real in-game results), every recipe and ingredient, with **item icons** and the **game's descriptions**.
 - **Hyrule Compendium**: all 389 entries with the **compendium photo** and the game's own entry text.
 - **Armor & upgrades**: every piece with its icon, the Great Fairy materials per level, and a **shopping list** for the levels you want.
-- **Inventory**: everything in Link's pouch with the game's own pictures, names and descriptions: weapons with durability and bonuses, bows, arrows, shields, armor with its ★ level, materials, food and key items, plus rupees, Mon, hearts, stamina and pouch sizes. **Link in 3D** in what he has equipped, drawn on your graphics card from your own game files (drag to turn him), and your armor set's bonus.
-- **Change equipment** (opt-in): equip and take off, or drag an item onto Link's slot. **Loadouts**: save sets of gear, preview them on Link and put one on with a click. This edits your save, so it only works while Savage Wind is closed, and backs everything up first.
 - **Stats** on the Adventure log: rupees, hearts, stamina, spirit orbs, Mon, days, Great Fairies, bosses, progress over time and play sessions.
 - **Guides**: Blood Moon, weather, horses, Hestu, the Master Sword, shops and boss tips.
 - **Search everything** with Ctrl+K.
@@ -83,12 +81,12 @@ On first start, pick **Breath of the Wild**, **Tears of the Kingdom** or both; y
 
 - **The map** in three layers, **Sky, Surface and Depths**, with every shrine, lightroot, Skyview tower, Korok, cave and well, your own pins, and the spot of your last save.
 - **Checklists ticked from your save**: 152 shrines, 120 lightroots, 15 towers, 1000 Korok seeds (800 found, 100 reunited), caves, wells, main quests, side adventures, side and shrine quests, and the Hyrule Compendium. Quests show the step your save is on.
-- **Inventory** with stats, what's equipped, **Change equipment** and **loadouts** (an edit of your save: only while the game is closed, backed up first), **Armor & upgrades** with the Great Fairy costs against what you own, the **Cooking pot** (drop ingredients in and see the dish, from your game's own cooking values) and recipes, the **Compendium** with pictures, the game's **Tips**, search (Ctrl K), and the Zelda Dungeon TOTK guide.
+- **Armor & upgrades** with the Great Fairy costs against what you own, the **Cooking pot** (drop ingredients in and see the dish, from your game's own cooking values) and recipes, the **Compendium** with pictures, the game's **Tips**, search (Ctrl K), and the Zelda Dungeon TOTK guide.
 - **Play**: starts TOTK, with Clear Skies if you use it. **Save files**: your slots with their pictures and places, back up, import, export (.zip), copy, delete, and restore (from the app's backups or the game's own `save-backup`; the slot as it was is backed up first, and nothing is written while the game runs).
 
 **Not there for TOTK (yet):**
 - **Link's live position**: the TOTK PC port has no companion socket, so the map shows where you last saved.
-- **Link in 3D** and save conversion are Breath of the Wild only. The TOTK cooking pot hasn't been checked against meals cooked in the game yet.
+- **Save conversion** is Breath of the Wild only. The TOTK cooking pot hasn't been checked against meals cooked in the game yet.
 - **Play time** is shown only for saves inside the install's own profile folder.
 - Bubbul gems, schematics and Autobuild aren't tracked, and about 19 quests have no state the save shows (tick those by hand).
 

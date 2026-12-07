@@ -79,18 +79,6 @@ public static class Program
             }
             catch (Exception e) { Console.Error.WriteLine(e.Message); return 1; }
         }
-        // --equip <save folder> <slot folder> <Slot>=<PorchItem index|none> ...: the Inventory's Equip as a command (testing)
-        if (args.Length >= 4 && args[0] == "--equip")
-        {
-            try
-            {
-                var choice = args.Skip(3).Select(a => a.Split('=', 2)).ToDictionary(kv => kv[0], kv => kv[1] == "none" ? (int?)null : int.Parse(kv[1]));
-                Console.WriteLine(SaveManager.EditGameData(args[1], args[2], s => Equipment.Apply(s, choice)));
-                foreach (var it in Equipment.Pouch(SaveFile.Load(Path.Combine(args[2], "game_data.sav"))).Where(i => i.equipped)) Console.WriteLine($"  equipped: [{it.index}] {it.actor}");
-                return 0;
-            }
-            catch (SaveManager.SaveException e) { Console.WriteLine($"FAILED: {e.Title}: {e.Message}"); return 1; }
-        }
         // --sw-list: every copy of Savage Wind found (where saves are looked for), with its version and data folder
         if (args.Length >= 1 && args[0] == "--sw-list")
         {

@@ -63,13 +63,13 @@ public sealed class MainWindow : Window
     static readonly (string id, string label)[] TotkNav =
     [
         ("home", "Adventure log"), ("launch", "Play Tears of the Kingdom"), ("map", "Map"), ("quests", "Quests & adventure log"), ("shrines", "Shrines & lightroots"),
-        ("koroks", "Korok seeds"), ("inventory", "Inventory"), ("cooking", "Cooking"), ("compendium", "Hyrule Compendium"), ("armor", "Armor & upgrades"),
+        ("koroks", "Korok seeds"), ("cooking", "Cooking"), ("compendium", "Hyrule Compendium"), ("armor", "Armor & upgrades"),
         ("saves", "Save files"), ("guides", "Guides & tips"), ("zeldadungeon", "Zelda Dungeon"),
     ];
     static readonly (string id, string label)[] BotwNav =
     [
         ("home", "Adventure log"), ("launch", "Play Savage Wind"), ("map", "Map"), ("quests", "Quests & walkthrough"), ("shrines", "Shrines"),
-        ("koroks", "Korok seeds"), ("inventory", "Inventory"), ("cooking", "Cooking"), ("compendium", "Hyrule Compendium"), ("armor", "Armor & upgrades"),
+        ("koroks", "Korok seeds"), ("cooking", "Cooking"), ("compendium", "Hyrule Compendium"), ("armor", "Armor & upgrades"),
         ("saves", "Save files"), ("guides", "Guides & tips"), ("zeldadungeon", "Zelda Dungeon"),
     ];
 
@@ -406,7 +406,7 @@ public sealed class MainWindow : Window
 
     public void Go(string id, object? arg = null)
     {
-        if (id == "stats") id = "home";  // (the stats are on the Adventure log now)
+        if (id is "stats" or "inventory") id = "home";  // (the stats are on the Adventure log now; the Inventory is gone)
         current?.Hide(leaving: true);
         if (!views.TryGetValue(id, out var v))
         {
@@ -414,7 +414,6 @@ public sealed class MainWindow : Window
             {
                 "map" => new MapScreen(),
                 "launch" => new LaunchView(),
-                "inventory" => new InventoryView(),
                 "saves" => new SavesView(),
                 "quests" => new QuestsView(),
                 "shrines" => new ShrinesView(),

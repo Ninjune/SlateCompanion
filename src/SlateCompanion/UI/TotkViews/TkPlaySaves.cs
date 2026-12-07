@@ -546,8 +546,7 @@ public sealed class TkSettingsView : ViewBase
         {
             "Live Link on the map: the TOTK PC port has no connection for companion apps, so the map shows your last save spot instead.",
             "Play time per slot: the save keeps none that's known, so the Adventure log shows the profile's total (all slots).",
-            "Link in 3D and changing equipment in the save: Breath of the Wild only for now. The TOTK inventory is read only.",
-            "A cooking pot simulator: the TOTK Cooking screen shows the game's recipe table and ingredient values.",
+            "The cooking pot uses Breath of the Wild's cooking steps on the game's own values: not yet checked against meals cooked in the game.",
             "Bubbul gems, Schema stones and Yiga schematics: not tracked yet.",
             "Some quests (about 20) keep their progress in ways not read yet: tick those by hand.",
         })

@@ -217,55 +217,5 @@ public static class TotkSelfTest
             Console.WriteLine($"     {Path.GetFileName(sl.Folder)}: {done.Count} done, {s.Int("PlayerStatus.MaxLife") / 4} hearts");
             Check(done.Count >= 0 && s.Int("PlayerStatus.MaxLife") is > 0, $"{Path.GetFileName(sl.Folder)} reads");
         }
-        if (slots.Count > 0) Equip(slots.OrderByDescending(x => new FileInfo(Path.Combine(x.Folder, "progress.sav")).Length).First().Folder);
-    }
-
-    /// <summary>Equipment changes, on a copy of a real slot (the slot itself is only read).</summary>
-    static void Equip(string realSlot)
-    {
-        var tmp = Path.Combine(Path.GetTempPath(), "slatecompanion-equiptest-" + Environment.ProcessId);
-        try
-        {
-            var slot = Path.Combine(tmp, "profile", "0123", Path.GetFileName(realSlot));
-            Directory.CreateDirectory(slot);
-            File.Copy(Path.Combine(realSlot, "progress.sav"), Path.Combine(slot, "progress.sav"));
-            var file = Path.Combine(slot, "progress.sav");
-            var before = File.ReadAllBytes(file);
-            var s0 = new TotkSave((byte[])before.Clone());
-            var names = s0.Strings("Pouch.Weapon.Content.Name");
-            int now = TotkEquip.Equipped(s0, "Weapon");
-            int other = Array.FindIndex(names, n => n.Length > 0 && Equipment.SlotOf(n) == "Weapon");
-            for (int i = 0; i < names.Length; i++) if (i != now && names[i].Length > 0) { other = i; break; }
-            Console.WriteLine($"     equip test on {Path.GetFileName(realSlot)}: weapon {now} → {other}");
-            var backups = new List<string>();
-            var what = TotkEquip.Edit(slot, s => TotkEquip.Apply(s, new Dictionary<string, int?> { ["Weapon"] = other }, new Dictionary<string, string> { ["Weapon"] = names[other] }),
-                f => backups.Add(TotkGame.Backup(Path.Combine(tmp, "backups"), f, "before-equip")));
-            var after = File.ReadAllBytes(file);
-            var s1 = new TotkSave(after);
-            Check(other == now ? what == "nothing to change" : TotkEquip.Equipped(s1, "Weapon") == other, $"a weapon is equipped ({what})");
-            int diff = 0; for (int i = 0; i < after.Length; i++) if (after[i] != before[i]) diff++;
-            Check(after.Length == before.Length && diff <= 4, $"only the equip number changed ({diff} bytes)");
-            Check(other == now || (backups.Count == 1 && File.ReadAllBytes(Path.Combine(backups[0], "progress.sav")).SequenceEqual(before)), "the slot was backed up first");
-            Check(s1.Ints("Pouch.Weapon.EquipIndex").Skip(1).SequenceEqual(s0.Ints("Pouch.Weapon.EquipIndex").Skip(1)), "the rest of the equip list is kept");
-            var others = Equipment.Slots.Where(x => x != "Weapon").Select(x => TotkEquip.Equipped(s1, x)).SequenceEqual(Equipment.Slots.Where(x => x != "Weapon").Select(x => TotkEquip.Equipped(s0, x)));
-            Check(others, "the other slots are untouched");
-
-            TotkEquip.Edit(slot, s => TotkEquip.Apply(s, new Dictionary<string, int?> { ["Weapon"] = null, ["Head"] = null }), _ => { });
-            var s2 = TotkSave.Load(file);
-            Check(TotkEquip.Equipped(s2, "Weapon") == -1 && TotkEquip.Equipped(s2, "Head") == -1, "taking off sets nothing (-1)");
-
-            var kept = File.ReadAllBytes(file);
-            bool refused = false;
-            try { TotkEquip.Edit(slot, s => TotkEquip.Apply(s, new Dictionary<string, int?> { ["Weapon"] = other }, new Dictionary<string, string> { ["Weapon"] = "Weapon_Sword_999" }), _ => { }); }
-            catch (SaveManager.SaveException) { refused = true; }
-            Check(refused && File.ReadAllBytes(file).SequenceEqual(kept), "an item that moved since is refused, the save kept");
-            refused = false;
-            int upper = Array.FindIndex(s2.Strings("Pouch.Armor.Content.Name"), n => Equipment.SlotOf(n) == "Upper");
-            try { TotkEquip.Edit(slot, s => TotkEquip.Apply(s, new Dictionary<string, int?> { ["Head"] = upper }), _ => { }); }
-            catch (SaveManager.SaveException) { refused = true; }
-            Check(upper < 0 || (refused && File.ReadAllBytes(file).SequenceEqual(kept)), "body armor can't go on the head");
-            Check(!File.Exists(file + ".slatecompanion"), "no leftovers after an edit");
-        }
-        finally { try { Directory.Delete(tmp, true); } catch (IOException) { } }
     }
 }

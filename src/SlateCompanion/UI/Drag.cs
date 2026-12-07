@@ -9,9 +9,8 @@ using Avalonia.VisualTree;
 namespace SlateCompanion.UI;
 
 /// <summary>
-/// Dragging things inside the app (an ingredient into the cooking pot, a weapon onto Link, an item onto a loadout
-/// slot): press and move to drag, press and let go without moving to click. Drop targets light up while something
-/// they take is over them.
+/// Dragging things inside the app (an ingredient into the cooking pot): press and move to drag, press and let go
+/// without moving to click. Drop targets light up while something they take is over them.
 /// The app does the dragging itself, not the system's drag and drop: what's dragged follows the pointer as a picture,
 /// the pointer stays an ordinary hand, and nothing shows a "not allowed" sign while it passes over the rest of the
 /// window (the system's drag showed one everywhere but on a drop target, and on some systems even there).
