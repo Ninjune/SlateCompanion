@@ -273,7 +273,7 @@ public sealed class LaunchView : ViewBase
 
     // ---------------------------------------------------------------- helpers
 
-    static Control Head(Control? icon, string title, string sub)
+    internal static Control Head(Control? icon, string title, string sub)
     {
         var g = new Grid { ColumnDefinitions = new ColumnDefinitions("Auto,*") };
         if (icon != null) { icon.Margin = new Thickness(0, 0, 14, 0); icon.VerticalAlignment = VerticalAlignment.Center; g.Children.Add(icon); }
@@ -283,12 +283,12 @@ public sealed class LaunchView : ViewBase
         return g;
     }
 
-    static void Report(string? err, string title)
+    internal static void Report(string? err, string title)
     {
         if (err != null) ErrorWindow.Show(title, err);
     }
 
-    static Bitmap? Load(string path, int width)
+    internal static Bitmap? Load(string path, int width)
     {
         try
         {

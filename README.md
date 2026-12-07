@@ -1,10 +1,11 @@
 <p align="center"><img src="docs/art/banner.png" alt="Slate Companion"></p>
 
-**Slate Companion** is a companion app for *The Legend of Zelda: Breath of the Wild* on Windows and Linux, styled after the Sheikah Slate. It reads your save while you play and ticks off shrines, Korok seeds, towers, memories and quests by itself, shows the in-game map with Link's live position from [Savage Wind Recomp](https://github.com/Revivedx/SavageWindRecomp), and puts a walkthrough, every quest, a cooking simulator, the Hyrule Compendium, armor upgrades, your inventory and your stats in one place, and manages your save files. It can also start Savage Wind for you, with [Clear Skies](https://github.com/devall96/ClearSkies) if you use it. Everything it shows from the game comes from **your own copy**, built once from your Savage Wind folder.
+**Slate Companion** is a companion app for *The Legend of Zelda: Breath of the Wild* and *Tears of the Kingdom* on Windows and Linux, styled after the Sheikah Slate and the Purah Pad. It reads your save while you play and ticks off shrines, Korok seeds, towers, memories and quests by itself, shows the in-game map with Link's live position from [Savage Wind Recomp](https://github.com/Revivedx/SavageWindRecomp), and puts a walkthrough, every quest, a cooking simulator, the Hyrule Compendium, armor upgrades and your stats in one place, and manages your save files. It can also start Savage Wind for you, with [Clear Skies](https://github.com/devall96/ClearSkies) if you use it. Everything it shows from the game comes from **your own copy**, built once from your Savage Wind folder.
 
-**Now also for *Tears of the Kingdom*** (the TOTK PC port), in its own Purah Pad look: a switch at the top of the window moves between the two games, and each keeps its own map, checklists, saves and settings. [What works for TOTK](#tears-of-the-kingdom).
+> [!TIP]
+> **🎉 1.0: full *Tears of the Kingdom* support.** Slate Companion now works with the **TOTK PC recomp** as well as Savage Wind, in its own Purah Pad look: a switch at the top of the window moves between the two games, and each has its own map, checklists, cooking pot, Play screen, saves and settings. **Live Link for TOTK is coming soon.** [What works for TOTK](#tears-of-the-kingdom) · [Clear Skies 0.3: full HDR and TOTK](#clear-skies-full-hdr-and-totk)
 
-**[⬇ Download Slate Companion](https://devall96.github.io/SlateCompanion/)** · [All releases](https://github.com/devall96/SlateCompanion/releases) · [Install it](#how-to-install) · [What it does](#what-it-does) · [Play](#play-savage-wind-optional) · [Live position](#links-position-live-from-savage-wind)
+**[⬇ Download Slate Companion](https://devall96.github.io/SlateCompanion/)** · [All releases](https://github.com/devall96/SlateCompanion/releases) · [Install it](#how-to-install) · [What it does](#what-it-does) · [Play](#play-savage-wind-optional) · [Clear Skies](#clear-skies-full-hdr-and-totk) · [Live position](#links-position-live-from-savage-wind)
 
 > [!CAUTION]
 > **No game files are included, and none ever will be**: not in the code, the releases, the issues or the wiki. Slate Companion is made to be used with your own, legally obtained copy of Breath of the Wild: the game files in your Savage Wind folder, dumped from your own Switch. On first start it asks for that folder and builds the map, icons, pictures and in-game text from it, on your PC. Please don't post game files, dumps, keys or the built files here. The same goes for Tears of the Kingdom: its map and text are built from the romfs in your own TOTK PC install.
@@ -13,7 +14,7 @@
 > **Made with AI.** Every line of code in Slate Companion, every test, the art and this page were written or made by Claude, Anthropic's AI, through Claude Code. A human, [devall96](https://github.com/devall96), came up with the idea, directs it and tests every build, but no human reviews the code line by line. [Who did what](#who-did-what) has the details. If you don't want to run code written that way, don't run this. As with anything on the internet, you run it at your own risk.
 
 > [!WARNING]
-> **Early, and tested on two PCs.** Slate Companion 0.3 has been run on Windows against real Savage Wind saves and a real Savage Wind install, and earlier versions on Ubuntu. Updating an existing Savage Wind to a newer release hasn't been tried yet (there hasn't been a newer release to update to). Your progress is only ever **read** from your saves; the Save files screen and Change equipment change saves only when you ask, and back them all up first. It's still worth keeping a copy of any you care about.
+> **Early, and tested on two PCs.** Slate Companion 0.3 has been run on Windows against real Savage Wind saves and a real Savage Wind install, and earlier versions on Ubuntu. Updating an existing Savage Wind to a newer release hasn't been tried yet (there hasn't been a newer release to update to). Your progress is only ever **read** from your saves; the Save files screen changes saves only when you ask, and back them all up first. It's still worth keeping a copy of any you care about.
 
 > [!NOTE]
 > **Not official.** Slate Companion is a fan-made app. It isn't made by, affiliated with or endorsed by Nintendo or the Savage Wind Recomp team. Please don't report Slate Companion problems to Savage Wind: [open an issue here](https://github.com/devall96/SlateCompanion/issues) instead.
@@ -30,7 +31,9 @@
 | ![Quests with the game's own quest log](docs/images/quests.png) | ![Shrines with short solutions](docs/images/shrines.png) |
 | ![Korok seeds by map square and puzzle type](docs/images/koroks.png) | ![Armor and Great Fairy upgrades with a shopping list](docs/images/armor.png) |
 | ![Guides and tips](docs/images/guides.png) | ![Play: start Savage Wind, with Clear Skies if you use it](docs/images/launch.png) |
-| ![Save files: slots, backups, import and export](docs/images/saves.png) | |
+| ![Save files: slots, backups, import and export](docs/images/saves.png) | ![Tears of the Kingdom: the Adventure log in the Purah Pad look](docs/images/totk-home.png) |
+| ![Tears of the Kingdom: the map with Sky, Surface and Depths](docs/images/totk-map.png) | ![Tears of the Kingdom: the game's own cooking pot](docs/images/totk-cooking.png) |
+| ![Tears of the Kingdom: Play, your copies and Clear Skies](docs/images/totk-launch.png) | |
 
 The map, icons, item pictures, compendium photos, memory photos and in-game text in these screenshots were built from a legally obtained copy of the game, as they are on your PC. They're © Nintendo and aren't part of Slate Companion.
 
@@ -82,13 +85,25 @@ On first start, pick **Breath of the Wild**, **Tears of the Kingdom** or both; y
 - **The map** in three layers, **Sky, Surface and Depths**, with every shrine, lightroot, Skyview tower, Korok, cave and well, your own pins, and the spot of your last save.
 - **Checklists ticked from your save**: 152 shrines, 120 lightroots, 15 towers, 1000 Korok seeds (800 found, 100 reunited), caves, wells, main quests, side adventures, side and shrine quests, and the Hyrule Compendium. Quests show the step your save is on.
 - **Armor & upgrades** with the Great Fairy costs against what you own, the **Cooking pot** (drop ingredients in and see the dish, from your game's own cooking values) and recipes, the **Compendium** with pictures, the game's **Tips**, search (Ctrl K), and the Zelda Dungeon TOTK guide.
-- **Play**: starts TOTK, with Clear Skies if you use it. **Save files**: your slots with their pictures and places, back up, import, export (.zip), copy, delete, and restore (from the app's backups or the game's own `save-backup`; the slot as it was is backed up first, and nothing is written while the game runs).
+- **Play**, the same as Savage Wind's: starts TOTK (with Clear Skies if you use it), lists **your copies of TOTK** (pick which one Play starts, rename, open its folder or log, remove from the list, add one), and has Clear Skies' look, mod manager, GameBanana and one-button update. **Save files**: your slots with their pictures and places, back up, import, export (.zip), copy, delete, and restore (from the app's backups or the game's own `save-backup`; the slot as it was is backed up first, and nothing is written while the game runs).
 
 **Not there for TOTK (yet):**
-- **Link's live position**: the TOTK PC port has no companion socket, so the map shows where you last saved.
+- **Link's live position: coming soon.** It needs a small read-only companion connection in the TOTK PC recomp, like Savage Wind's, which we're writing now. Until then the map shows where you last saved.
 - **Save conversion** is Breath of the Wild only. The TOTK cooking pot hasn't been checked against meals cooked in the game yet.
 - **Play time** is shown only for saves inside the install's own profile folder.
 - Bubbul gems, schematics and Autobuild aren't tracked, and about 19 quests have no state the save shows (tick those by hand).
+
+## Clear Skies: full HDR and TOTK
+
+[**Clear Skies**](https://devall96.github.io/ClearSkies/) brings Cemu's Clarity look (20 presets) to Savage Wind and, since 0.3, to the TOTK PC recomp. Both Play screens start the game through it with the look you pick, open its mod manager and GameBanana browser, and update it with one button.
+
+What's new in Clear Skies 0.3:
+- **Full HDR with every preset.** Clarity replaces each game's HDR tone mapping with a real HDR version: the midtones keep the preset's look, highlights go past white the way the game's own HDR takes them (sunlit walls, sky, fire, lamps), and intense light keeps its detail and colour instead of clipping.
+- **Tears of the Kingdom.** All 20 presets work in TOTK, in SDR and HDR, and its launcher has a Savage Wind / TOTK switch.
+- **A brightness setting** for presets that darken shade, night and caves more than the game does.
+- **[Clear Skies Lab](https://devall96.github.io/ClearSkies/lab/)**: every preset in Savage Wind and TOTK next to each game's own look, captured in SDR and HDR at four places. Wipe between any two and see what HDR adds.
+
+[Clear Skies' page](https://devall96.github.io/ClearSkies/) · [Clear Skies Lab](https://devall96.github.io/ClearSkies/lab/) · [Clear Skies on GitHub](https://github.com/devall96/ClearSkies)
 
 ## How to install
 
@@ -152,7 +167,7 @@ Slate Companion stands on other people's work. The facts it ships with (names, c
 
 All guide text was written for Slate Companion. Full details and licences: [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md) and the `SOURCES` files in `src/SlateCompanion/Data`. Built with [Avalonia](https://avaloniaui.net), [SkiaSharp](https://github.com/mono/SkiaSharp) and [Velopack](https://velopack.io).
 
-*The Legend of Zelda: Breath of the Wild* is © Nintendo. Slate Companion is not affiliated with Nintendo.
+*The Legend of Zelda: Breath of the Wild* and *Tears of the Kingdom* are © Nintendo. Slate Companion is not affiliated with Nintendo.
 
 ## License
 

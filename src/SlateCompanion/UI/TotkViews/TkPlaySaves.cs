@@ -208,79 +208,300 @@ public static class TotkGame
 
 // ---------------------------------------------------------------------------------------------- play
 
+/// <summary>
+/// Play, the same as Savage Wind's: starts Tears of the Kingdom (with Clear Skies when it's on), the TOTK PC installs on
+/// this computer (which one Play starts), and Clear Skies. The game is never changed by Slate Companion.
+/// </summary>
 public sealed class TkPlay : ViewBase
 {
-    readonly ContentControl body = new();
-    readonly DispatcherTimer timer = new() { Interval = TimeSpan.FromSeconds(2) };
-    bool running;
+    readonly ContentControl hero = new(), list = new(), clear = new();
+    static List<string>? found;  // installs found by the walk (once a run: it takes a few seconds)
+    List<string> installs = [];
+    string? install;
+    ClearSkies? cs;
+    Launcher.Release? csRelease;
+    string? csCheckError;
+    bool checkedOnline, lastRunning, csUpdating, searching;
+    DispatcherTimer? runningPoll;
+
     protected override Control Build()
     {
-        timer.Tick += (_, _) => { var r = TotkProgress.GameRunning(); if (r != running) { running = r; Draw(); } };
-        return new ScrollViewer { Content = new Border { Padding = new Thickness(24, 20), Child = body } };
+        var left = Ui.Stack(16, hero, list);
+        var grid = new Grid { ColumnDefinitions = new ColumnDefinitions("6*,5*") };
+        left.Margin = new Thickness(0, 0, 16, 0);
+        grid.Children.Add(left);
+        Grid.SetColumn(clear, 1);
+        grid.Children.Add(clear);
+        var page = Ui.Stack(16, Ui.Header("Play"), grid);
+        return new ScrollViewer { Content = new Border { Padding = new Thickness(24, 20), Child = page } };
     }
-    protected override void OnShown(object? arg) { running = TotkProgress.GameRunning(); timer.Start(); Draw(); }
-    public override void OnHidden() => timer.Stop();
 
-    void Draw()
+    protected override void OnShown(object? arg)
     {
-        var s = Tk.P.Settings;
-        var page = Ui.Stack(16, Ui.Header("Play Tears of the Kingdom"));
-        var exe = TotkGame.Program;
-        if (exe == null) { page.Children.Add(Tk.NotReady()); body.Content = page; return; }
-        var (rel, game) = TotkGame.Versions(s.InstallFolder);
-        var play = new Button { Content = running ? "Running" : "Play", IsEnabled = !running, HorizontalAlignment = HorizontalAlignment.Left, Classes = { "play" } };
-        var status = Ui.Text("", "muted small");
-        play.Click += (_, _) =>
-        {
-            var err = TotkGame.Play();
-            if (err != null) { status.Text = "Couldn't start: " + err; return; }
-            App.Main.Toast(s.UseClearSkies && TotkGame.Cs != null ? "Starting Tears of the Kingdom with Clear Skies" : "Starting Tears of the Kingdom");
-            if (s.MinimizeOnPlay) App.Main.WindowState = WindowState.Minimized;
-        };
-        var info = Ui.Stack(4, Ui.Text("TOTK PC" + (rel != null ? " " + rel : ""), "h3"),
-            Ui.Text((game != null ? $"Game version {game} · " : "") + Ui.ShortPath(s.InstallFolder ?? ""), "faint mono"),
-            Ui.Text(running ? "The game is running. Saves are read as it writes them; nothing is changed while it runs." : "Not running.", "small"));
-        page.Children.Add(Ui.Panel(Ui.Stack(14, info, play, status), "panel glow"));
-
-        // Clear Skies
-        var cs = TotkGame.Cs;
-        var useCs = new ToggleSwitch { IsChecked = s.UseClearSkies, OnContent = "", OffContent = "" };
-        useCs.IsCheckedChanged += (_, _) => { Tk.P.SaveSettings(x => x.UseClearSkies = useCs.IsChecked == true); Draw(); };
-        var csPanel = Ui.Stack(8, Ui.Row(12, Ui.Text("Play with Clear Skies", "h3"), useCs));
-        if (cs == null)
-            csPanel.Children.Add(Ui.Stack(6, Ui.Text("Clear Skies (0.3.0 or newer for Tears of the Kingdom) wasn't found.", "muted small"),
-                Ui.Button("Choose Clear Skies…", PickCs, "small")));
-        else
-        {
-            var v = cs.Version;
-            csPanel.Children.Add(Ui.Text($"Clear Skies {v ?? ""} · {Ui.ShortPath(cs.Folder)}", "faint mono"));
-            if (v != null && Launcher.CompareVersions(v, "0.3.0") < 0)
-                csPanel.Children.Add(new Border { Classes = { "note" }, Child = Ui.Text("This Clear Skies is older than 0.3.0, which first supports Tears of the Kingdom.", "small") });
-            var combo = new ComboBox { Width = 320, ItemsSource = new[] { "(the one saved in Clear Skies)" }.Concat(ClearSkies.Presets.Select(p => p.name)).ToList() };
-            int idx = Array.FindIndex(ClearSkies.Presets, p => p.id == s.ClearSkiesPreset);
-            combo.SelectedIndex = idx + 1;
-            combo.SelectionChanged += (_, _) => Tk.P.SaveSettings(x => x.ClearSkiesPreset = combo.SelectedIndex <= 0 ? null : ClearSkies.Presets[combo.SelectedIndex - 1].id);
-            csPanel.Children.Add(Ui.Row(8, Ui.Text("Look", "small"), combo));
-            csPanel.Children.Add(Ui.Row(8, Ui.Button("Open Clear Skies", () => cs.Open(false), "small"), Ui.Button("Choose another…", PickCs, "small ghost")));
-        }
-        page.Children.Add(Ui.Panel(csPanel, "panel"));
-
-        var min = new CheckBox { Content = Ui.Text("Minimize Slate Companion when the game starts (it sleeps until you're back)", "small"), IsChecked = s.MinimizeOnPlay };
-        min.IsCheckedChanged += (_, _) => Tk.P.SaveSettings(x => x.MinimizeOnPlay = min.IsChecked == true);
-        page.Children.Add(min);
-        body.Content = page;
+        Refresh();
+        runningPoll ??= new DispatcherTimer { Interval = TimeSpan.FromSeconds(3) };
+        runningPoll.Tick -= OnPoll; runningPoll.Tick += OnPoll; runningPoll.Start();
+        if (!checkedOnline) { checkedOnline = true; _ = CheckClearSkies(); }
+        if (found == null && !searching) _ = Search();
     }
 
-    async void PickCs()
+    public override void OnHidden() => runningPoll?.Stop();
+
+    void OnPoll(object? s, EventArgs e)
+    {
+        bool r = TotkProgress.GameRunning();
+        if (r != lastRunning) { lastRunning = r; DrawHero(); }
+    }
+
+    async Task Search()
+    {
+        searching = true;
+        var cur = Tk.P.Settings.InstallFolder;
+        found = await Task.Run(() => TotkProgress.FindInstalls(cur, TimeSpan.FromSeconds(6)));
+        searching = false;
+        Refresh();
+    }
+
+    void Refresh()
+    {
+        var st = Tk.P.Settings;
+        var all = new List<string>();
+        void Add(string? d)
+        {
+            if (!TotkProgress.IsInstall(d)) return;
+            var f = Path.GetFullPath(d!);
+            if (!all.Contains(f, StringComparer.OrdinalIgnoreCase) && !st.HiddenInstalls.Contains(f, StringComparer.OrdinalIgnoreCase)) all.Add(f);
+        }
+        Add(st.InstallFolder);
+        foreach (var d in st.ExtraInstalls) Add(d);
+        foreach (var d in found ?? []) Add(d);
+        installs = all;
+        install = TotkProgress.IsInstall(st.InstallFolder) ? Path.GetFullPath(st.InstallFolder!) : null;
+        cs = TotkGame.Cs;
+        lastRunning = TotkProgress.GameRunning();
+        DrawHero(); DrawList(); DrawClear();
+    }
+
+    static string NameOf(string dir)
+    {
+        if (Tk.P.Settings.InstallNames.GetValueOrDefault(dir) is { Length: > 0 } n) return n;
+        var rel = TotkGame.Versions(dir).release;
+        return "TOTK PC" + (rel != null ? " " + rel : "");
+    }
+
+    static string VersionLine(string dir)
+    {
+        var (rel, game) = TotkGame.Versions(dir);
+        return string.Join(" · ", new[] { rel != null ? "TOTK PC " + rel : null, game != null ? "game version " + game : null }.Where(x => x != null)) is { Length: > 0 } s ? s : "Version unknown";
+    }
+
+    // ---------------------------------------------------------------- Play
+
+    void DrawHero()
+    {
+        var st = Tk.P.Settings;
+        var s = Ui.Stack(12);
+        s.Children.Add(LaunchView.Head(Ui.Glyph("launch", 48), "TEARS OF THE KINGDOM", install != null ? NameOf(install) : "The Legend of Zelda: Tears of the Kingdom, on PC"));
+        if (install == null || TotkGame.Program == null)
+        {
+            var t = Ui.Text(install == null ? "No TOTK PC install chosen. Add the one you play with below." : "The totk program wasn't found in " + Ui.ShortPath(install) + ".", "muted small");
+            t.TextWrapping = TextWrapping.Wrap; s.Children.Add(t);
+            hero.Content = Ui.Panel(s, "panel glow");
+            return;
+        }
+        var (rel, game) = TotkGame.Versions(install);
+        var tags = new WrapPanel();
+        void T(string t, string kind) { var b = Ui.Tag(t, kind); b.Margin = new Thickness(0, 0, 6, 4); tags.Children.Add(b); }
+        T(rel != null ? "Version " + rel : "Version unknown", "blue");
+        if (game != null) T("Game " + game, "blue");
+        if (cs != null && st.UseClearSkies) T("With Clear Skies", "blue");
+        if (lastRunning) T("Running now", "done");
+        s.Children.Add(tags);
+
+        var play = new Button { Content = Ui.Row(12, Ui.Glyph("launch", 26), new TextBlock { Text = lastRunning ? "Running" : "Play" }), IsEnabled = !lastRunning, HorizontalAlignment = HorizontalAlignment.Left };
+        play.Classes.Add("play");
+        play.Click += (_, _) => PlayNow();
+        s.Children.Add(play);
+        string note = lastRunning ? "Tears of the Kingdom is running. Saves are read as it writes them; nothing is changed while it runs."
+            : cs != null && st.UseClearSkies ? "Starts Tears of the Kingdom through Clear Skies, with the look picked here."
+            : "Starts Tears of the Kingdom as if you opened it yourself.";
+        var n = Ui.Text(note, "muted small"); n.TextWrapping = TextWrapping.Wrap; s.Children.Add(n);
+        var log = Path.Combine(install, "logs", "totk.log");
+        s.Children.Add(Ui.Row(8,
+            Ui.Button("Open folder", () => ErrorWindow.OpenPath(install), "small ghost"),
+            Ui.Button("Its log", () => ErrorWindow.OpenPath(File.Exists(log) ? log : Path.Combine(install, "logs")), "small ghost")));
+        hero.Content = Ui.Panel(s, "panel glow");
+    }
+
+    void PlayNow()
+    {
+        var st = Tk.P.Settings;
+        Log.Info($"Play TOTK{(st.UseClearSkies && cs != null ? $" with Clear Skies ({st.ClearSkiesPreset ?? "saved preset"})" : "")}");
+        var err = TotkGame.Play();
+        if (err != null) { LaunchView.Report(err, "Tears of the Kingdom didn't start"); return; }
+        App.Main.Toast("Starting Tears of the Kingdom…");
+        DispatcherTimer.RunOnce(() => { lastRunning = TotkProgress.GameRunning(); DrawHero(); }, TimeSpan.FromSeconds(6));
+        if (st.MinimizeOnPlay) App.Main.WindowState = WindowState.Minimized;
+    }
+
+    // ---------------------------------------------------------------- the installs: which one Play starts
+
+    void DrawList()
+    {
+        var s = Ui.Stack(10, Ui.Text("YOUR COPIES OF TEARS OF THE KINGDOM", "h2"));
+        foreach (var i in installs) s.Children.Add(InstallRow(i));
+        if (searching) s.Children.Add(Ui.Text("Looking for more on this computer…", "faint small"));
+        else if (installs.Count == 0) s.Children.Add(Ui.Text("None found on this computer.", "muted small"));
+        s.Children.Add(Ui.Row(8, Ui.Button("Add a copy you have…", ChooseInstall, "small ghost")));
+        list.Content = Ui.Panel(s);
+    }
+
+    Control InstallRow(string dir)
+    {
+        bool chosen = string.Equals(dir, install, StringComparison.OrdinalIgnoreCase);
+        var top = new Grid { ColumnDefinitions = new ColumnDefinitions("*,Auto") };
+        var name = Ui.Text(NameOf(dir), "h3"); name.TextWrapping = TextWrapping.Wrap;
+        top.Children.Add(Ui.Stack(2, name, Ui.Text(Ui.ShortPath(dir), "faint small mono")));
+        if (chosen) { var t = Ui.Tag("Play starts this one", "done"); Grid.SetColumn(t, 1); t.VerticalAlignment = VerticalAlignment.Top; top.Children.Add(t); }
+        var buttons = new WrapPanel();
+        void B(string text, Action a, string cls = "small ghost") { var b = Ui.Button(text, a, cls); b.Margin = new Thickness(0, 4, 6, 0); buttons.Children.Add(b); }
+        if (!chosen) B("Use this one", () => Use(dir));
+        B("Rename", () => Rename(dir));
+        B("Open folder", () => ErrorWindow.OpenPath(dir));
+        B("Remove from list", () =>
+        {
+            Tk.P.SaveSettings(x =>
+            {
+                if (!x.HiddenInstalls.Contains(dir, StringComparer.OrdinalIgnoreCase)) x.HiddenInstalls.Add(dir);
+                x.ExtraInstalls.RemoveAll(e => string.Equals(e, dir, StringComparison.OrdinalIgnoreCase));
+                if (string.Equals(x.InstallFolder, dir, StringComparison.OrdinalIgnoreCase)) x.InstallFolder = null;
+            });
+            App.Main.Toast("Removed from the list (nothing was deleted)");
+            Refresh();
+        });
+        return Ui.Panel(Ui.Stack(4, top, Ui.Text(VersionLine(dir), "muted small"), buttons), chosen ? "panel glow" : "panel");
+    }
+
+    /// <summary>Makes Play start this install (its saves and game files are the ones used from now on).</summary>
+    void Use(string dir)
+    {
+        Tk.P.SaveSettings(x => { x.InstallFolder = dir; x.HiddenInstalls.RemoveAll(h => string.Equals(h, dir, StringComparison.OrdinalIgnoreCase)); });
+        if (Tk.P.Builder.State != "ready") Tk.P.Builder.Start(dir, Tk.P.Settings.GameLanguage);
+        _ = Tk.P.RefreshAsync();
+        Refresh();
+    }
+
+    async void Rename(string dir)
+    {
+        var box = new TextBox { Text = NameOf(dir), Width = 360 };
+        var w = new Window { Title = "Rename", SizeToContent = SizeToContent.WidthAndHeight, CanResize = false, WindowStartupLocation = WindowStartupLocation.CenterOwner, Background = Ui.Brush("Bg") };
+        var ok = Ui.Button("Save", () => w.Close(true), "primary"); ok.IsDefault = true;
+        var cancel = Ui.Button("Cancel", () => w.Close(false), "ghost"); cancel.IsCancel = true;
+        w.Content = new Border { Padding = new Thickness(20), Child = Ui.Stack(12, Ui.Text("A name for this copy", "h3"), box, Ui.Row(8, ok, cancel)) };
+        if (await w.ShowDialog<bool>(App.Main) && box.Text is { } name)
+        {
+            Tk.P.SaveSettings(x => { if (string.IsNullOrWhiteSpace(name)) x.InstallNames.Remove(dir); else x.InstallNames[dir] = name.Trim(); });
+            Refresh();
+        }
+    }
+
+    async void ChooseInstall()
     {
         var top = TopLevel.GetTopLevel(this);
         if (top == null) return;
-        var f = await top.StorageProvider.OpenFilePickerAsync(new FilePickerOpenOptions { Title = "Choose Clear Skies" });
-        var path = f.FirstOrDefault()?.TryGetLocalPath();
+        var picked = await top.StorageProvider.OpenFolderPickerAsync(new FolderPickerOpenOptions { Title = "Choose your TOTK PC folder (the one with totk-install.json)" });
+        var path = picked.FirstOrDefault()?.TryGetLocalPath();
         if (path == null) return;
-        if (ClearSkies.At(path) == null) { App.Main.Toast("That isn't Clear Skies."); return; }
+        var dir = TotkProgress.InstallFor(path);
+        if (dir == null) { ErrorWindow.Show("That isn't a TOTK PC folder", "There's no totk-install.json with a romfs in " + Ui.ShortPath(path) + "."); return; }
+        dir = Path.GetFullPath(dir);
+        Tk.P.SaveSettings(x => { if (!x.ExtraInstalls.Contains(dir, StringComparer.OrdinalIgnoreCase)) x.ExtraInstalls.Add(dir); });
+        Use(dir);
+    }
+
+    // ---------------------------------------------------------------- Clear Skies
+
+    async Task CheckClearSkies()
+    {
+        csCheckError = null;
+        try { csRelease = await Launcher.LatestRelease(ClearSkies.Repo); }
+        catch (Exception e) { csCheckError = e.Message; Log.Warn("Clear Skies update check: " + e.Message); }
+        DrawClear();
+    }
+
+    void DrawClear()
+    {
+        var st = Tk.P.Settings;
+        var s = Ui.Stack(10);
+        var logo = LaunchView.Load("avares://SlateCompanion/Assets/clearskies.png", 96);
+        s.Children.Add(LaunchView.Head(Ui.Img(logo, 52), "CLEAR SKIES", "Cemu's Clarity look for Tears of the Kingdom (Clear Skies 0.3.0 or newer): 20 presets, plus a mod manager and GameBanana browser."));
+        if (cs == null)
+        {
+            s.Children.Add(Ui.Text("Clear Skies isn't on this computer (or Slate Companion hasn't found it).", "muted small"));
+            s.Children.Add(Ui.Row(10, Ui.Button("Get Clear Skies", () => ErrorWindow.OpenPath(ClearSkies.Page), "primary small"), Ui.Button("Choose Clear Skies…", ChooseClearSkies, "small ghost")));
+            clear.Content = Ui.Panel(s); return;
+        }
+        var use = new ToggleSwitch { IsChecked = st.UseClearSkies, OnContent = "Play with Clear Skies", OffContent = "Play with Clear Skies" };
+        use.IsCheckedChanged += (_, _) => { Tk.P.SaveSettings(x => x.UseClearSkies = use.IsChecked == true); DrawHero(); };
+        s.Children.Add(use);
+        var current = st.ClearSkiesPreset ?? cs.SavedPreset ?? "serfrost";
+        var preset = new ComboBox { ItemsSource = ClearSkies.Presets.Select(p => p.name).ToList(), SelectedIndex = Math.Max(0, Array.FindIndex(ClearSkies.Presets, p => p.id == current)), MinWidth = 300 };
+        preset.SelectionChanged += (_, _) => { if (preset.SelectedIndex >= 0) Tk.P.SaveSettings(x => x.ClearSkiesPreset = ClearSkies.Presets[preset.SelectedIndex].id); };
+        s.Children.Add(Ui.Row(10, Ui.Text("Look", "muted small"), preset));
+        s.Children.Add(Ui.Row(8,
+            Ui.Button("Mods & GameBanana", () => LaunchView.Report(cs.Open(gamebanana: true), "Clear Skies didn't open"), "small"),
+            Ui.Button("Open Clear Skies", () => LaunchView.Report(cs.Open(gamebanana: false), "Clear Skies didn't open"), "small ghost"),
+            Ui.Button("Choose…", ChooseClearSkies, "small ghost")));
+        var v = cs.Version;
+        if (v != null && Launcher.CompareVersions(v, "0.3.0") < 0)
+            s.Children.Add(new Border { Classes = { "note" }, Child = Ui.Text("This Clear Skies is older than 0.3.0, which first supports Tears of the Kingdom.", "small") });
+        bool newer = csRelease != null && v != null && Launcher.CompareVersions(csRelease.Version, v) > 0;
+        if (newer)
+        {
+            var up = Ui.Button(csUpdating ? "Updating…" : "Update", UpdateClearSkies, "small primary"); up.IsEnabled = !csUpdating;
+            s.Children.Add(Ui.Row(8, Ui.Tag("Update", "orange"), Ui.Text($"Clear Skies {csRelease!.Version} is available (you have {v}).", "small"), up));
+            var t = Ui.Text(cs.AppImage
+                ? "Update downloads the new AppImage next to the one you have and checks it against GitHub's checksum. The old one stays where it is."
+                : "Update downloads it, checks it against GitHub's checksum and replaces Clear Skies' files. Your clearskies.ini is kept, and the replaced files are copied to a \"previous\" folder first.", "faint small");
+            t.TextWrapping = TextWrapping.Wrap; s.Children.Add(t);
+        }
+        else
+            s.Children.Add(Ui.Text($"Clear Skies {v ?? "(version unknown)"} · {Ui.ShortPath(cs.Folder)}" + (csRelease != null && v != null ? " · up to date" : csCheckError != null ? " · couldn't check for updates" : ""), "faint small"));
+        clear.Content = Ui.Panel(s);
+    }
+
+    async void UpdateClearSkies()
+    {
+        if (csUpdating || cs == null || csRelease == null) return;
+        var (from, release) = (cs, csRelease);
+        csUpdating = true;
+        DrawClear();
+        try
+        {
+            var program = await Task.Run(() => Launcher.UpdateClearSkies(from, release));
+            Tk.P.SaveSettings(x => x.ClearSkiesProgram = program);
+            cs = ClearSkies.At(program) ?? cs;
+        }
+        catch (Exception e)
+        {
+            Log.Warn("Clear Skies update: " + e);
+            ErrorWindow.Show("Clear Skies wasn't updated", e is HttpRequestException or TaskCanceledException
+                ? "The download failed (" + e.Message + "). Check your connection and try again, or get it from " + ClearSkies.Page : e.Message);
+        }
+        finally { csUpdating = false; DrawClear(); DrawHero(); }
+    }
+
+    async void ChooseClearSkies()
+    {
+        var top = TopLevel.GetTopLevel(this);
+        if (top == null) return;
+        var picked = await top.StorageProvider.OpenFilePickerAsync(new FilePickerOpenOptions { Title = OperatingSystem.IsWindows() ? "Choose ClearSkies.exe" : "Choose Clear Skies' AppImage" });
+        var path = picked.FirstOrDefault()?.TryGetLocalPath();
+        if (path == null) return;
+        if (!ClearSkies.IsProgram(path)) { ErrorWindow.Show("That isn't Clear Skies", "Choose ClearSkies.exe (Windows) or the ClearSkies AppImage (Linux)."); return; }
         Tk.P.SaveSettings(x => x.ClearSkiesProgram = path);
-        Draw();
+        cs = TotkGame.Cs;
+        DrawClear(); DrawHero();
     }
 }
 
@@ -538,6 +759,12 @@ public sealed class TkSettingsView : ViewBase
         }
         saves.Children.Add(Ui.Button("Save files…", () => App.Main.Go("saves"), "small"));
         page.Children.Add(Ui.Panel(saves, "panel"));
+
+        // the Play screen, as Savage Wind's settings have it
+        var min = new CheckBox { Content = "Minimize Slate Companion when the game starts (it then sleeps)", IsChecked = s.MinimizeOnPlay };
+        min.IsCheckedChanged += (_, _) => p.SaveSettings(x => x.MinimizeOnPlay = min.IsChecked == true);
+        page.Children.Add(Ui.Panel(Ui.Stack(8, Ui.Text("TEARS OF THE KINGDOM LAUNCHER", "h2"),
+            Ui.Text("The Play screen: starts Tears of the Kingdom (with Clear Skies if you use it) and lists your copies of it. Slate Companion never installs, updates or changes the game.", "muted small"), min), "panel"));
 
         // honest list
         var lim = Ui.Stack(4, Ui.Text("WHAT ISN'T THERE FOR TEARS OF THE KINGDOM", "h2"));

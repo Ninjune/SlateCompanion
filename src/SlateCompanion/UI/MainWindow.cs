@@ -204,6 +204,68 @@ public sealed class MainWindow : Window
         if (si >= 0 && si + 1 < Program.Args.Length) Opened += async (_, _) => await Screenshots(Program.Args[si + 1]);
         int wi = Array.IndexOf(Program.Args, "--web-check");
         if (wi >= 0 && wi + 1 < Program.Args.Length) Opened += async (_, _) => await WebCheck(Program.Args[wi + 1]);
+        if (Program.Args.Contains("--play-check")) Opened += async (_, _) => await PlayCheck();
+    }
+
+    /// <summary>
+    /// --play-check: works the Play screen of the game in use through its own controls (Clear Skies on and off, a look,
+    /// taking the copy off the list and back), prints what each showed and quits. Settings are put back afterwards.
+    /// For a test data folder (SLATECOMPANION_DATA) only.
+    /// </summary>
+    async Task PlayCheck()
+    {
+        await Task.Delay(2500);
+        setup.IsVisible = false;
+        bool totk = Look.Totk;
+        int fails = 0;
+        void Report(string what, bool ok) { if (!ok) fails++; var t = $"play-check: {(ok ? "ok  " : "FAIL")} {what}"; Console.WriteLine(t); Log.Info(t); }
+        IEnumerable<Control> All() => (views.GetValueOrDefault("launch") as Control ?? this).GetVisualDescendants().OfType<Control>().Where(c => c.IsEffectivelyVisible);
+        bool Shows(string text) => All().OfType<TextBlock>().Any(t => t.Text == text);
+        Button? Btn(string text) => All().OfType<Button>().FirstOrDefault(b => b.GetVisualDescendants().OfType<TextBlock>().Any(t => t.Text == text) || b.Content as string == text);
+        void Press(string text) { var b = Btn(text); Report($"button \"{text}\" there", b != null); b?.RaiseEvent(new Avalonia.Interactivity.RoutedEventArgs(Button.ClickEvent)); }
+        async Task Reopen() { Go("home"); await Task.Delay(400); Go("launch"); await Task.Delay(1500); }
+
+        (bool cs, string? preset) before = totk ? (UI.TotkViews.Tk.P.Settings.UseClearSkies, UI.TotkViews.Tk.P.Settings.ClearSkiesPreset) : (App.Progress.Settings.UseClearSkies, App.Progress.Settings.ClearSkiesPreset);
+        await Reopen();
+        Report("title shows " + (totk ? "TEARS OF THE KINGDOM" : "SAVAGE WIND"), Shows(totk ? "TEARS OF THE KINGDOM" : "SAVAGE WIND"));
+        Report("Play button", Btn("Play") != null);
+        Report("copies list", Shows(totk ? "YOUR COPIES OF TEARS OF THE KINGDOM" : "YOUR COPIES OF SAVAGE WIND"));
+        Report("chosen copy marked", Shows("Play starts this one"));
+        foreach (var b in new[] { "Open folder", "Its log", "Rename", "Remove from list", "Add a copy you have…", "Mods & GameBanana", "Open Clear Skies", "Choose…" }) Report($"button \"{b}\" there", Btn(b) != null);
+        Report("Clear Skies version line", All().OfType<TextBlock>().Any(t => t.Text?.StartsWith("Clear Skies ", StringComparison.Ordinal) == true));
+
+        // Clear Skies on: the tag shows on the Play card
+        var sw = All().OfType<ToggleSwitch>().FirstOrDefault();
+        Report("Play with Clear Skies switch", sw != null);
+        if (sw != null)
+        {
+            sw.IsChecked = true; await Task.Delay(300);
+            Report("Clear Skies on shows the tag", Shows("With Clear Skies"));
+            sw.IsChecked = false; await Task.Delay(300);
+            Report("Clear Skies off hides it", !Shows("With Clear Skies"));
+        }
+        // a look is kept
+        var combo = All().OfType<ComboBox>().FirstOrDefault();
+        Report("Look list", combo != null && combo.ItemCount >= 20);
+        if (combo != null)
+        {
+            combo.SelectedIndex = 3; await Reopen();
+            var again = All().OfType<ComboBox>().FirstOrDefault();
+            Report("the look picked is kept", again?.SelectedIndex == 3);
+        }
+        // off the list and back
+        string? chosen = totk ? UI.TotkViews.Tk.P.Settings.InstallFolder : App.Progress.Settings.GameProgram;
+        Press("Remove from list"); await Task.Delay(600);
+        Report("removed: no copy marked", !Shows("Play starts this one"));
+        if (totk) UI.TotkViews.Tk.P.SaveSettings(x => { x.HiddenInstalls.Clear(); x.InstallFolder = chosen; });
+        else App.Progress.SaveSettings(x => { x.HiddenInstalls.Clear(); x.GameProgram = chosen; });
+        await Reopen();
+        Report("back on the list", Shows("Play starts this one"));
+
+        if (totk) UI.TotkViews.Tk.P.SaveSettings(x => { x.UseClearSkies = before.cs; x.ClearSkiesPreset = before.preset; });
+        else App.Progress.SaveSettings(x => { x.UseClearSkies = before.cs; x.ClearSkiesPreset = before.preset; });
+        Console.WriteLine($"play-check: {(fails == 0 ? "all passed" : fails + " failed")}");
+        Close();
     }
 
     /// <summary>

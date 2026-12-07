@@ -4,12 +4,12 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Slate Companion</title>
-  <meta name="description" content="A Sheikah Slate for your PC: a companion app for Breath of the Wild that reads your save, shows the in-game map from your own game files with Link's live position from Savage Wind, and keeps every quest, recipe and shrine in one place.">
+  <meta name="description" content="A Sheikah Slate and Purah Pad for your PC: a companion app for Breath of the Wild and Tears of the Kingdom that reads your save, shows the in-game map from your own game files, and keeps every quest, recipe and shrine in one place.">
   <link rel="canonical" href="https://devall96.github.io/SlateCompanion/">
   <meta property="og:type" content="website">
   <meta property="og:site_name" content="Devall96">
   <meta property="og:title" content="Slate Companion">
-  <meta property="og:description" content="A Sheikah Slate for your PC: a companion app for Breath of the Wild that reads your save, shows the in-game map from your own game files with Link's live position from Savage Wind, and keeps every quest, recipe and shrine in one place.">
+  <meta property="og:description" content="A Sheikah Slate and Purah Pad for your PC: a companion app for Breath of the Wild and Tears of the Kingdom that reads your save, shows the in-game map from your own game files, and keeps every quest, recipe and shrine in one place.">
   <meta property="og:url" content="https://devall96.github.io/SlateCompanion/">
   <meta property="og:image" content="https://devall96.github.io/SlateCompanion/art/social-card.png">
   <meta property="og:image:width" content="1200">
@@ -17,7 +17,7 @@
   <meta property="og:image:alt" content="Slate Companion">
   <meta name="twitter:card" content="summary_large_image">
   <meta name="twitter:title" content="Slate Companion">
-  <meta name="twitter:description" content="A Sheikah Slate for your PC: a companion app for Breath of the Wild that reads your save, shows the in-game map from your own game files with Link's live position from Savage Wind, and keeps every quest, recipe and shrine in one place.">
+  <meta name="twitter:description" content="A Sheikah Slate and Purah Pad for your PC: a companion app for Breath of the Wild and Tears of the Kingdom that reads your save, shows the in-game map from your own game files, and keeps every quest, recipe and shrine in one place.">
   <meta name="twitter:image" content="https://devall96.github.io/SlateCompanion/art/social-card.png">
   <link rel="icon" href="art/favicon.png" type="image/png">
   <style>
@@ -92,13 +92,13 @@
 <main>
   <header>
     <img src="art/icon.png" alt="">
-    <div><div class="name">SLATE COMPANION</div><div class="sub">Unofficial companion for Breath of the Wild</div></div>
-    <nav><a href="https://github.com/devall96/SlateCompanion">GitHub</a><a href="https://github.com/devall96/SlateCompanion/releases">Releases</a><a href="https://github.com/devall96/SlateCompanion/issues">Report a problem</a></nav>
+    <div><div class="name">SLATE COMPANION</div><div class="sub">Unofficial companion for Breath of the Wild and Tears of the Kingdom</div></div>
+    <nav><a href="#totk">TOTK</a><a href="#clear-skies">Clear Skies</a><a href="https://github.com/devall96/SlateCompanion">GitHub</a><a href="https://github.com/devall96/SlateCompanion/releases">Releases</a><a href="https://github.com/devall96/SlateCompanion/issues">Report a problem</a></nav>
   </header>
 
-  <div class="eyebrow">SHEIKAH SLATE</div>
+  <div class="eyebrow">SHEIKAH SLATE · PURAH PAD</div>
   <h1>A Sheikah Slate for your PC</h1>
-  <p class="lead">Slate Companion reads your Breath of the Wild save while you play and ticks off shrines, Korok seeds, towers, memories and quests by itself. It shows the in-game map with the game's own icons, built from your own game files, and keeps a walkthrough, every quest, a cooking simulator, the Hyrule Compendium, armor upgrades and your stats in one place.</p>
+  <p class="lead">Slate Companion reads your Breath of the Wild or Tears of the Kingdom save while you play and ticks off shrines, Korok seeds, towers, lightroots, memories and quests by itself. It shows the in-game map with the game's own icons, built from your own game files, and keeps a walkthrough, every quest, a cooking simulator, the Hyrule Compendium, armor upgrades and your stats in one place.</p>
 
   <div class="downloads">
     <a class="dl" id="dl-win" href="https://github.com/devall96/SlateCompanion/releases/latest/download/SlateCompanion-win-Setup.exe">
@@ -114,7 +114,9 @@
   </div>
   <div class="release"><span id="release-name">Latest release</span> <span id="release-date"></span> · <a href="https://github.com/devall96/SlateCompanion/releases">all releases</a></div>
 
-  <div class="callout"><b>Bring your own game files.</b> No game content ships with Slate Companion. It's made to be used with your own, legally obtained copy of Breath of the Wild: on first start it asks for your <a href="https://github.com/Revivedx/SavageWindRecomp">Savage Wind</a> folder and builds the map, icons, pictures and in-game text from it, once, on your PC. Your files are only read.</div>
+  <div class="callout blue"><b>🎉 1.0: full Tears of the Kingdom support.</b> Slate Companion now works with the <b>TOTK PC recomp</b> as well as Savage Wind, in its own Purah Pad look. A switch at the top of the window moves between the two games, and each has its own map, checklists, cooking pot, Play screen, saves and settings. <b>Live Link for TOTK is coming soon.</b> <a href="#totk">What works for TOTK</a> · <a href="https://github.com/devall96/SlateCompanion/releases/latest">what's new</a></div>
+
+  <div class="callout"><b>Bring your own game files.</b> No game content ships with Slate Companion. It's made to be used with your own, legally obtained copy of Breath of the Wild or Tears of the Kingdom: on first start it asks for your <a href="https://github.com/Revivedx/SavageWindRecomp">Savage Wind</a> folder or your TOTK PC recomp folder and builds the map, icons, pictures and in-game text from it, once, on your PC. Your files are only read.</div>
 
   <figure class="hero-shot">
     <img src="images/welcome.png" alt="The first start: a welcome with quick tips, asking for your Savage Wind folder">
@@ -138,6 +140,25 @@
   <b>To turn it on (once only):</b> the switch is on Savage Wind's <b>start screen</b> (Savage Wind Configuration), not in the in-game overlay. If you're playing, save, open the overlay (F1, Esc, or Minus+Plus on a controller) and choose <b>Quit → Quit to Start Screen</b>. Turn on <b>Companion apps</b> and press <b>Play</b>; it's saved in <code>savagewind.ini</code> as <code>companion_apps = 1</code>. Then in Slate Companion, open <b>Saves &amp; settings → Live position (Savage Wind)</b>, keep port <b>7777</b>, load a save and press <b>Test</b>.<br><br>
   For another port, start Savage Wind with <code>SAVAGEWIND_COMPANION=&lt;port&gt;</code> and set the same port in Slate Companion. No administrator rights needed. It's read-only: it can't change, move or close the game.</div>
 
+  <h2 id="totk">TEARS OF THE KINGDOM</h2>
+  <div class="features">
+    <div class="feature"><h3>Sky, Surface, Depths</h3><p>The map in three layers, built from the romfs of your own TOTK PC recomp in about a minute, with every shrine, lightroot, Skyview tower, Korok, cave and well, your pins and your last save spot.</p></div>
+    <div class="feature"><h3>Ticked from your save</h3><p>152 shrines, 120 lightroots, 15 towers, 1000 Korok seeds, caves, wells, quests (with the step you're on) and the Hyrule Compendium.</p></div>
+    <div class="feature"><h3>The game's own cooking pot</h3><p>Drag ingredients in and see the dish, hearts, effect, time, price and critical-cook chance, from the cooking values in your own game files. Plus recipes and ingredients.</p></div>
+    <div class="feature"><h3>Play and save files</h3><p>The same Play screen as Savage Wind's: your copies of TOTK, Clear Skies with its look and one-button update. Save files: back up, restore, import, export, copy and delete slots.</p></div>
+    <div class="feature"><h3>Armor, Compendium, Tips</h3><p>Great Fairy upgrade costs against what you own, the Compendium with pictures, the game's tips, search and the Zelda Dungeon TOTK guide.</p></div>
+    <div class="feature"><h3>Live Link: coming soon</h3><p>Link's live position needs a small read-only companion connection in the TOTK PC recomp, like Savage Wind's. We're writing it now; until then the map shows your last save spot.</p></div>
+  </div>
+
+  <h2 id="clear-skies">CLEAR SKIES: FULL HDR AND TOTK</h2>
+  <p class="lead"><a href="https://devall96.github.io/ClearSkies/">Clear Skies</a> brings Cemu's Clarity look (20 presets) to Savage Wind and, since 0.3, to the TOTK PC recomp. Both Play screens start the game through it with the look you pick, open its mod manager and GameBanana browser, and update it with one button.</p>
+  <div class="features">
+    <div class="feature"><h3>Full HDR with every preset</h3><p>Clarity replaces each game's HDR tone mapping with a real HDR version: the midtones keep the preset's look, highlights go past white the way the game's own HDR takes them, and intense light keeps its detail and colour instead of clipping.</p></div>
+    <div class="feature"><h3>Tears of the Kingdom</h3><p>All 20 presets work in TOTK, in SDR and HDR, and the launcher has a Savage Wind / TOTK switch. A new brightness setting lifts presets that darken shade, night and caves.</p></div>
+    <div class="feature"><h3>Clear Skies Lab</h3><p>Every preset in Savage Wind and TOTK next to each game's own look, captured in SDR and HDR at four places. Wipe between any two and see what HDR adds. <a href="https://devall96.github.io/ClearSkies/lab/">Open the Lab</a></p></div>
+  </div>
+  <p class="release"><a href="https://devall96.github.io/ClearSkies/">Clear Skies' page</a> · <a href="https://devall96.github.io/ClearSkies/lab/">Clear Skies Lab</a> · <a href="https://github.com/devall96/ClearSkies">Clear Skies on GitHub</a></p>
+
   <h2>SCREENSHOTS</h2>
   <div class="shots">
     <figure><img src="images/home.png" alt="Adventure log" loading="lazy"><figcaption>Adventure log</figcaption></figure>
@@ -145,18 +166,22 @@
     <figure><img src="images/cooking.png" alt="Cooking" loading="lazy"><figcaption>Cooking</figcaption></figure>
     <figure><img src="images/compendium.png" alt="Hyrule Compendium" loading="lazy"><figcaption>Hyrule Compendium</figcaption></figure>
     <figure><img src="images/quests.png" alt="Quests" loading="lazy"><figcaption>Quests with the game's quest log</figcaption></figure>
+    <figure><img src="images/totk-home.png" alt="Tears of the Kingdom: Adventure log" loading="lazy"><figcaption>Tears of the Kingdom: Adventure log</figcaption></figure>
+    <figure><img src="images/totk-map.png" alt="Tears of the Kingdom: the map" loading="lazy"><figcaption>Tears of the Kingdom: the map (Sky, Surface, Depths)</figcaption></figure>
+    <figure><img src="images/totk-cooking.png" alt="Tears of the Kingdom: cooking pot" loading="lazy"><figcaption>Tears of the Kingdom: the game's own cooking pot</figcaption></figure>
+    <figure><img src="images/totk-launch.png" alt="Tears of the Kingdom: Play" loading="lazy"><figcaption>Tears of the Kingdom: Play, with Clear Skies</figcaption></figure>
   </div>
   <p class="release">Map, icons, pictures and in-game text in these screenshots were built from a legally obtained copy of the game, as they are on your PC. They're © Nintendo and aren't part of Slate Companion.</p>
 
   <h2>GETTING STARTED</h2>
   <ol>
     <li><b>Download</b> the installer for Windows or the AppImage for Linux.</li>
-    <li><b>Start it.</b> It looks for Savage Wind on your PC; press <b>Use these</b>, or <b>Choose your Savage Wind folder…</b>.</li>
+    <li><b>Start it.</b> Pick Breath of the Wild, Tears of the Kingdom or both. It looks for Savage Wind and the TOTK PC recomp on your PC; press <b>Use these</b>, or choose the folder yourself.</li>
     <li><b>Wait under a minute</b> while it builds the map, icons, pictures and text from your game files, once.</li>
     <li><b>Play.</b> It finds your saves by itself and ticks things off as the game saves.</li>
   </ol>
 
-  <div class="callout blue"><b>Made with AI, early, and not official.</b> Written by Claude (Anthropic) through Claude Code, directed and tested by <a href="https://github.com/devall96">devall96</a>. Tested on one Windows PC so far. Not affiliated with Nintendo or the Savage Wind team. <i>The Legend of Zelda: Breath of the Wild</i> is © Nintendo.</div>
+  <div class="callout blue"><b>Made with AI, early, and not official.</b> Written by Claude (Anthropic) through Claude Code, directed and tested by <a href="https://github.com/devall96">devall96</a>. Tested on Windows and Linux; TOTK so far on Linux. Not affiliated with Nintendo, the Savage Wind team or the TOTK PC recomp team. <i>The Legend of Zelda: Breath of the Wild</i> and <i>Tears of the Kingdom</i> are © Nintendo.</div>
 
     <div class="kofi-row"><span>Enjoying Slate Companion?</span> <a class="kofi-btn" href="https://ko-fi.com/devall96" target="_blank" rel="noopener"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M17 8h1a4 4 0 0 1 0 8h-1"/><path d="M3 8h14v9a4 4 0 0 1-4 4H7a4 4 0 0 1-4-4z"/><path d="M7 2v2M11 2v2M15 2v2"/></svg> Support me on Ko-fi</a></div>
   <footer>Slate Companion · <a href="https://github.com/devall96/SlateCompanion">source on GitHub</a> (MIT) · no accounts, no telemetry.</footer>

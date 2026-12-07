@@ -19,6 +19,9 @@ public sealed class TotkSettings
     public string? ClearSkiesProgram { get; set; }
     public string? ClearSkiesPreset { get; set; }
     public bool MinimizeOnPlay { get; set; }
+    public List<string> ExtraInstalls { get; set; } = [];       // installs added by hand on Play
+    public List<string> HiddenInstalls { get; set; } = [];      // installs taken off Play's list (nothing deleted)
+    public Dictionary<string, string> InstallNames { get; set; } = [];  // names given on Play
     public Dictionary<string, int> ArmorPlan { get; set; } = [];
 }
 
