@@ -268,7 +268,6 @@ public sealed class TkPlay : ViewBase
         var min = new CheckBox { Content = Ui.Text("Minimize Slate Companion when the game starts (it sleeps until you're back)", "small"), IsChecked = s.MinimizeOnPlay };
         min.IsCheckedChanged += (_, _) => Tk.P.SaveSettings(x => x.MinimizeOnPlay = min.IsChecked == true);
         page.Children.Add(min);
-        page.Children.Add(new Border { Classes = { "note" }, Child = Ui.Text("No live map for Tears of the Kingdom: the TOTK PC port has no connection a companion app can follow Link through (Savage Wind has one). Your progress still updates every time the game saves.", "small") });
         body.Content = page;
     }
 
@@ -544,7 +543,6 @@ public sealed class TkSettingsView : ViewBase
         var lim = Ui.Stack(4, Ui.Text("WHAT ISN'T THERE FOR TEARS OF THE KINGDOM", "h2"));
         foreach (var t in new[]
         {
-            "Live Link on the map: the TOTK PC port has no connection for companion apps, so the map shows your last save spot instead.",
             "Play time per slot: the save keeps none that's known, so the Adventure log shows the profile's total (all slots).",
             "The cooking pot uses Breath of the Wild's cooking steps on the game's own values: not yet checked against meals cooked in the game.",
             "Bubbul gems, Schema stones and Yiga schematics: not tracked yet.",

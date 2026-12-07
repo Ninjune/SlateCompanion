@@ -11,8 +11,8 @@ public sealed record TkPin(string Layer, double X, double Z, string Note);
 
 /// <summary>
 /// The Tears of the Kingdom map: the game's own map (from the player's files) in three layers, sky, surface and
-/// depths, with shrines, lightroots, towers, Koroks, caves, wells and places, ticked off from the save. There's no live
-/// Link here: the TOTK PC port has no way for another program to follow the player (only the last save spot shows).
+/// depths, with shrines, lightroots, towers, Koroks, caves, wells and places, ticked off from the save. Only the last save
+/// spot shows: live Link is hidden on this side until the TOTK PC port has a connection for companion apps.
 /// </summary>
 public sealed class TkMap : ViewBase
 {
@@ -63,8 +63,7 @@ public sealed class TkMap : ViewBase
         var side = Ui.Stack(14,
             Ui.Stack(8, Ui.Text("SHOW", "h2"), list), hideDone,
             Ui.Panel(detail, "panel glow"),
-            Ui.Panel(Ui.Stack(6, Ui.Text("Position", "h3"), savedInfo, Ui.Button("Show save spot", ShowSaveSpot, "small"),
-                Ui.Text("Link's live position isn't available for Tears of the Kingdom: the TOTK PC port has no connection for companion apps. The map shows where you last saved.", "faint"))),
+            Ui.Panel(Ui.Stack(6, Ui.Text("Position", "h3"), savedInfo, Ui.Button("Show save spot", ShowSaveSpot, "small"))),
             new Border { Classes = { "note" }, Child = Ui.Text("Right-click the map to drop your own pin. The map is © Nintendo, read from your own game files.", "small muted") });
         var sideBorder = new Border { Width = 300, Child = new ScrollViewer { Content = new Border { Padding = new Thickness(14), Child = side } }, BorderBrush = Ui.Brush("Line"), BorderThickness = new Thickness(1, 0, 0, 0), Background = new SolidColorBrush(Look.Parse("#EB071116")) };
         var g = new Grid { ColumnDefinitions = new ColumnDefinitions("*,300") };

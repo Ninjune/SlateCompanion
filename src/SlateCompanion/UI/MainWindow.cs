@@ -178,7 +178,7 @@ public sealed class MainWindow : Window
             if (WindowState == WindowState.Minimized) Pause();
             else if (e.OldValue is WindowState.Minimized && IsActive) Resume();
         };
-        Deactivated += (_, _) => { if (!(currentId == "map" && App.Progress.Settings.LiveInBackground)) Pause(); };
+        Deactivated += (_, _) => { if (!(currentId == "map" && !Look.Totk && App.Progress.Settings.LiveInBackground)) Pause(); };
         Activated += (_, _) => Resume();
 
         App.Progress.Changed += OnProgress;
