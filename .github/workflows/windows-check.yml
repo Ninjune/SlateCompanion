@@ -32,6 +32,27 @@ jobs:
           Get-Content selftest.txt
           if ($p.ExitCode -ne 0) { exit 1 }
 
+      - name: Finds games installed by Recomp Launcher and Quiver Launcher
+        shell: pwsh
+        run: |
+          # pretend installs (empty marker files only) where each launcher keeps its records on Windows
+          $lib = "$env:USERPROFILE\Recomp Library"
+          New-Item -ItemType Directory -Force "$lib\savagewindrecomp", "$lib\totk-pc-recomp\TotK\romfs\Pack", "$env:APPDATA\com.recomplauncher.app" | Out-Null
+          New-Item -ItemType File -Force "$lib\savagewindrecomp\savagewind.exe", "$lib\totk-pc-recomp\TotK\totk-install.json", "$lib\totk-pc-recomp\TotK\romfs\Pack\ZsDic.pack.zs" | Out-Null
+          @{ installed = @{ savagewindrecomp = @{ path = "$lib\savagewindrecomp" }; 'totk-pc-recomp' = @{ path = "$lib\totk-pc-recomp" } }; settings = @{ library_dir = $lib } } |
+            ConvertTo-Json -Depth 5 | Set-Content "$env:APPDATA\com.recomplauncher.app\library.json"
+          $apps = "D:\QuiverApps"
+          New-Item -ItemType Directory -Force "$apps\Ports\Nintendo Switch\savage-wind", "$apps\Ports\Nintendo Switch\totk\romfs\Pack", "$env:APPDATA\com.quiverlauncher.app" | Out-Null
+          New-Item -ItemType File -Force "$apps\Ports\Nintendo Switch\savage-wind\savagewind.exe", "$apps\Ports\Nintendo Switch\totk\totk-install.json", "$apps\Ports\Nintendo Switch\totk\romfs\Pack\ZsDic.pack.zs" | Out-Null
+          @{ path = $apps } | ConvertTo-Json | Set-Content "$env:APPDATA\com.quiverlauncher.app\apps-folder.json"
+          $env:SLATECOMPANION_DATA = "$PWD\find"
+          Start-Process publish\SlateCompanion.exe -ArgumentList '--find-games' -NoNewWindow -Wait -RedirectStandardOutput found.txt
+          $out = Get-Content found.txt -Raw
+          $out
+          foreach ($want in 'savagewindrecomp\savagewind.exe', 'totk-pc-recomp\TotK', 'savage-wind\savagewind.exe', 'Nintendo Switch\totk') {
+            if (-not $out.Contains($want)) { Write-Error "not found: $want"; exit 1 }
+          }
+
       - name: Start it in each game's look
         shell: pwsh
         run: |

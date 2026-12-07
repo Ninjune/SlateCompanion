@@ -44,6 +44,8 @@ public static class SaveLocator
         var env = Environment.GetEnvironmentVariable("SAVAGEWIND_DATA_ROOT");
         if (!string.IsNullOrWhiteSpace(env) && Path.IsPathRooted(env)) roots.Add(env);
         roots.AddRange(settings.SavageWindFolders);
+        // a Savage Wind a launcher installed on Windows keeps its data next to savagewind.exe
+        if (OperatingSystem.IsWindows()) roots.AddRange(Launcher.FindInstalls(settings).Select(i => i.DataRoot));
         if (OperatingSystem.IsMacOS())
             roots.Add(Path.Combine(Home, "Library", "Application Support", "local.savagewind"));
         else if (!OperatingSystem.IsWindows())
@@ -101,43 +103,9 @@ public static class SaveLocator
     /// <summary>Looks for savagewind.exe in the usual places, a few levels down, within a time budget.</summary>
     public static List<string> SearchSavageWind(TimeSpan budget)
     {
-        var results = new List<string>();
-        var starts = new List<string>
-        {
-            Path.Combine(Home, "Desktop"), Path.Combine(Home, "Downloads"), Path.Combine(Home, "Documents"),
-            Path.Combine(Home, "OneDrive", "Desktop"), Path.Combine(Home, "OneDrive", "Documents"),
-            Path.Combine(Home, "Games"), LocalAppData, Path.Combine(Home, "Applications"),
-        };
-        if (OperatingSystem.IsWindows())
-            foreach (var d in DriveInfo.GetDrives().Where(d => d.DriveType == DriveType.Fixed && d.IsReady))
-            {
-                starts.Add(Path.Combine(d.RootDirectory.FullName, "Games"));
-                starts.Add(d.RootDirectory.FullName);
-            }
-        var deadline = DateTime.UtcNow + budget;
-        var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
-        foreach (var s in starts.Where(Directory.Exists))
-            Walk(s, 0);
-        return results;
-
-        void Walk(string dir, int depth)
-        {
-            if (DateTime.UtcNow > deadline || depth > 4 || !seen.Add(dir)) return;
-            try
-            {
-                if (File.Exists(Path.Combine(dir, "savagewind.exe"))) { results.Add(dir); return; }
-                var name = Path.GetFileName(dir);
-                if (name.StartsWith('.') || name is "node_modules" or "Windows" or "Program Files" or "Program Files (x86)" or "$Recycle.Bin" or "ProgramData")
-                    return;
-                foreach (var sub in Directory.EnumerateDirectories(dir))
-                {
-                    var info = new DirectoryInfo(sub);
-                    if (info.Attributes.HasFlag(FileAttributes.ReparsePoint)) continue;
-                    Walk(sub, depth + 1);
-                }
-            }
-            catch (Exception e) when (e is UnauthorizedAccessException or IOException) { }
-        }
+        // Windows: the folder with savagewind.exe (its data folder). Linux keeps the data in ~/.local/share/savagewind,
+        // found by SavageWindRoots; its programs (AppImages, launcher installs) are found by Launcher.FindInstalls.
+        return GameSearch.Walk(GameSearch.CommonFolders(), d => File.Exists(Path.Combine(d, "savagewind.exe")), budget);
     }
 
     // ---------------------------------------------------------------- Emulators

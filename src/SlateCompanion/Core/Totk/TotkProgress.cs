@@ -122,6 +122,22 @@ public sealed class TotkProgress : IChecks, IDisposable
         catch (Exception e) when (e is IOException or JsonException or UnauthorizedAccessException or InvalidOperationException) { return null; }
     }
 
+    /// <summary>
+    /// TOTK PC installs on this computer: the one set, the setup's record, then a walk of the usual places (Games,
+    /// Desktop, Downloads, Documents, other drives, and Recomp Launcher's and Quiver Launcher's folders).
+    /// </summary>
+    public static List<string> FindInstalls(string? current, TimeSpan budget)
+    {
+        var r = new List<string>();
+        void Add(string? d) { if (IsInstall(d) && !r.Contains(Path.GetFullPath(d!), StringComparer.OrdinalIgnoreCase)) r.Add(Path.GetFullPath(d!)); }
+        Add(current);
+        Add(SetupRecord());
+        var starts = GameSearch.CommonFolders();
+        starts.Insert(0, Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "TotK Recomp"));
+        foreach (var d in GameSearch.Walk(starts.Where(Directory.Exists), IsInstall, budget)) Add(d);
+        return r;
+    }
+
     /// <summary>A TOTK PC install: totk-install.json next to the romfs (the program is totk or totk.exe).</summary>
     public static bool IsInstall(string? dir) => dir != null && File.Exists(Path.Combine(dir, "totk-install.json")) && TotkFiles.FindRomfs(dir) != null;
 

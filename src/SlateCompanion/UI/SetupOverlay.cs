@@ -62,11 +62,47 @@ public sealed class SetupOverlay : Border
     }
 
 
+    // TOTK installs found by the background search (null: not searched yet), and whether a search is running
+    static List<string>? totkFound;
+    static bool searching;
+
+    /// <summary>Looks for installs in the background (a few seconds at most), then draws again.</summary>
+    void Search(string game)
+    {
+        if (searching) return;
+        // (not for --screenshots: pictures for the README must not list folders of the PC they're taken on)
+        if (Program.Args.Contains("--screenshots")) { totkFound ??= []; return; }
+        searching = true;
+        var current = App.Totk.Settings.InstallFolder;
+        _ = Task.Run(() =>
+        {
+            List<string>? totk = null, sw = null;
+            try
+            {
+                if (game == "totk") totk = Totk.TotkProgress.FindInstalls(current, TimeSpan.FromSeconds(8));
+                else sw = SaveLocator.SearchSavageWind(TimeSpan.FromSeconds(8));
+            }
+            catch (Exception e) { Log.Warn("game search: " + e.Message); }
+            Avalonia.Threading.Dispatcher.UIThread.Post(() =>
+            {
+                searching = false;
+                if (game == "totk") totkFound = totk ?? [];
+                else App.Progress.SaveSettings(s =>
+                {
+                    foreach (var f in sw ?? []) if (!s.SavageWindFolders.Contains(f, StringComparer.OrdinalIgnoreCase)) s.SavageWindFolders.Add(f);
+                    s.SearchedForSavageWind = true;
+                });
+                if (IsVisible) Draw();
+            });
+        });
+    }
+
     static List<string> Candidates()
     {
         var s = App.Progress.Settings;
         var list = new List<string>();
-        foreach (var f in new[] { s.GameFilesFolder }.Concat(s.SavageWindFolders))
+        // the folders set or found before, and the data folder of every copy of Savage Wind found (launchers' too)
+        foreach (var f in new[] { s.GameFilesFolder }.Concat(s.SavageWindFolders).Concat(Launcher.FindInstalls(s).Select(i => i.DataRoot)))
             if (MapBuilder.FindRomfs(f, []) is string r && !list.Contains(r, StringComparer.OrdinalIgnoreCase)) list.Add(r);
         return list;
     }
@@ -134,7 +170,9 @@ public sealed class SetupOverlay : Border
         }
         s.Children.Add(Ui.Text("Slate Companion reads your own TOTK PC install: the map and its layers, item and compendium pictures and the game's own names and quest texts all come from its game files, and your progress from its saves. No game content ships with the app. The files are only read, never changed, and nothing is sent anywhere.", "muted"));
         if (error != null || b.State == "error") s.Children.Add(new Border { Classes = { "note" }, Child = Ui.Text(error ?? b.Message, "small") });
-        var found = new[] { App.Totk.Settings.InstallFolder, Totk.TotkProgress.SetupRecord() }.Where(Totk.TotkProgress.IsInstall).Distinct(StringComparer.OrdinalIgnoreCase).Cast<string>().ToList();
+        if (totkFound == null) Search("totk");
+        var found = new[] { App.Totk.Settings.InstallFolder, Totk.TotkProgress.SetupRecord() }.Concat(totkFound ?? [])
+            .Where(Totk.TotkProgress.IsInstall).Cast<string>().Select(Path.GetFullPath).Distinct(StringComparer.OrdinalIgnoreCase).ToList();
         if (found.Count > 0)
         {
             s.Children.Add(Ui.Text("FOUND ON THIS COMPUTER", "h2"));
@@ -148,10 +186,13 @@ public sealed class SetupOverlay : Border
                 s.Children.Add(Ui.Panel(g, "panel glow"));
             }
         }
-        else s.Children.Add(Ui.Text("No TOTK PC install found yet (its setup keeps a note of where it installed to).", "faint"));
-        var pick = Ui.Button("Choose your TOTK PC folder…", PickTotk, found.Count == 0 ? "primary" : "");
-        pick.HorizontalAlignment = HorizontalAlignment.Left;
-        s.Children.Add(Ui.Stack(4, pick, Ui.Text("The folder the TOTK PC setup installed to: it has the totk program, totk-install.json and a romfs folder.", "faint")));
+        else s.Children.Add(Ui.Text(searching
+            ? "Looking for the TOTK PC port on this computer (Games, Desktop, Downloads, other drives, Recomp Launcher and Quiver Launcher)…"
+            : "No TOTK PC install found. Choose its folder below.", "faint"));
+        var pick = Ui.Button("Choose your TOTK PC folder…", PickTotk, found.Count == 0 && !searching ? "primary" : "");
+        var again = Ui.Button(searching ? "Searching…" : "Search again", () => { totkFound = null; Draw(); }, "ghost");
+        again.IsEnabled = !searching;
+        s.Children.Add(Ui.Stack(4, Ui.Row(10, pick, again), Ui.Text("The folder the TOTK PC setup installed to: it has the totk program, totk-install.json and a romfs folder.", "faint")));
         if (App.Games.Any(g => g != "totk" && Ready(g)))
             s.Children.Add(Ui.Button("Back to Breath of the Wild", () => { IsVisible = false; App.SwitchGame("botw"); }, "ghost small"));
         body.Content = s;
@@ -259,11 +300,14 @@ public sealed class SetupOverlay : Border
             }
             s.Children.Add(new ScrollViewer { Content = list, MaxHeight = 300 });
         }
-        else s.Children.Add(Ui.Text(App.Progress.Settings.SearchedForSavageWind ? "No game files found yet." : "Looking for Savage Wind on this computer…", "faint"));
+        else s.Children.Add(Ui.Text(searching || !App.Progress.Settings.SearchedForSavageWind
+            ? "Looking for Savage Wind on this computer (Games, Desktop, Downloads, other drives, Recomp Launcher and Quiver Launcher)…"
+            : "No game files found. Choose your Savage Wind below.", "faint"));
 
-        var pick = Ui.Button(OperatingSystem.IsWindows() ? "Choose your Savage Wind folder…" : "Choose your Savage Wind AppImage…", Pick, found.Count == 0 ? "primary" : "");
-        pick.HorizontalAlignment = HorizontalAlignment.Left;
-        s.Children.Add(Ui.Stack(4, pick, Ui.Text(OperatingSystem.IsWindows()
+        var pick = Ui.Button(OperatingSystem.IsWindows() ? "Choose your Savage Wind folder…" : "Choose your Savage Wind AppImage…", Pick, found.Count == 0 && !searching ? "primary" : "");
+        var againSw = Ui.Button(searching ? "Searching…" : "Search again", () => { Search("botw"); Draw(); }, "ghost");
+        againSw.IsEnabled = !searching;
+        s.Children.Add(Ui.Stack(4, Ui.Row(10, pick, againSw), Ui.Text(OperatingSystem.IsWindows()
             ? "The folder with savagewind.exe. An extracted romfs folder works too."
             : "Pick the Savage Wind AppImage you play with: its game files and saves are found from it. (An extracted romfs folder works too: choose Cancel, then pick the folder.)", "faint")));
         body.Content = s;

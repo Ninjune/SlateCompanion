@@ -79,7 +79,7 @@ The Play screen starts Savage Wind for you. You choose on the first start, and c
 
 ## Tears of the Kingdom
 
-On first start, pick **Breath of the Wild**, **Tears of the Kingdom** or both; you can add the other later in Settings. For TOTK it asks for the TOTK PC port's install folder (the one with `totk-install.json` and `romfs`, usually found by itself) and builds, in about a minute:
+On first start, pick **Breath of the Wild**, **Tears of the Kingdom** or both; you can add the other later in Settings. For TOTK it looks for the TOTK PC port by itself (the setup's own record, your Games, Desktop, Downloads and Documents folders, other drives, and games installed with Recomp Launcher or Quiver Launcher); if it isn't found, choose its folder (the one with `totk-install.json` and `romfs`) and builds, in about a minute:
 
 - **The map** in three layers, **Sky, Surface and Depths**, with every shrine, lightroot, Skyview tower, Korok, cave and well, your own pins, and the spot of your last save.
 - **Checklists ticked from your save**: 152 shrines, 120 lightroots, 15 towers, 1000 Korok seeds (800 found, 100 reunited), caves, wells, main quests, side adventures, side and shrine quests, and the Hyrule Compendium. Quests show the step your save is on.
@@ -133,7 +133,7 @@ Using another port: start Savage Wind with the launch option `SAVAGEWIND_COMPANI
 dotnet run --project src/SlateCompanion
 ```
 
-`build-release.ps1` makes the Windows installer with [Velopack](https://velopack.io); the Linux AppImage is built by `.github/workflows/linux.yml`. `--screenshots <folder>` saves a picture of every screen, and `--build-map <romfs>` builds from game files without the window; `--convert-save <save> <out> <Bootup.pack> switch|wiiu` converts a save, and `--sw-list` lists the copies of Savage Wind it finds. For TOTK, `--totk-build <install> <out folder>` builds without the window and `--totk-selftest [<built folder> <profile folder>]` checks the save reader (without arguments it needs no game files); `--totk` / `--botw` start in that game.
+`build-release.ps1` makes the Windows installer with [Velopack](https://velopack.io); the Linux AppImage is built by `.github/workflows/linux.yml`. `--screenshots <folder>` saves a picture of every screen, and `--build-map <romfs>` builds from game files without the window; `--convert-save <save> <out> <Bootup.pack> switch|wiiu` converts a save, and `--sw-list` lists the copies of Savage Wind it finds. `--find-games` lists what the automatic search finds (it also looks in Recomp Launcher's and Quiver Launcher's folders). For TOTK, `--totk-build <install> <out folder>` builds without the window and `--totk-selftest [<built folder> <profile folder>]` checks the save reader (without arguments it needs no game files); `--totk` / `--botw` start in that game.
 
 ## Who did what
 

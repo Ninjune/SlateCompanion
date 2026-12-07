@@ -90,6 +90,19 @@ public static class Program
             }
             return 0;
         }
+        // --find-games: what the automatic search finds (launcher folders, Savage Wind copies, TOTK PC installs)
+        if (args.Length >= 1 && args[0] == "--find-games")
+        {
+            var st = new Store().LoadSettings();
+            Console.WriteLine("Launcher folders:");
+            foreach (var d in GameSearch.LauncherFolders()) Console.WriteLine("  " + Log.Scrub(d));
+            Console.WriteLine("Savage Wind:");
+            foreach (var i in Launcher.FindInstalls(st)) Console.WriteLine($"  {Log.Scrub(i.Exe)} (data {Log.Scrub(i.DataRoot)})");
+            foreach (var d in SaveLocator.SearchSavageWind(TimeSpan.FromSeconds(8))) Console.WriteLine("  folder " + Log.Scrub(d));
+            Console.WriteLine("Tears of the Kingdom (TOTK PC):");
+            foreach (var d in Totk.TotkProgress.FindInstalls(null, TimeSpan.FromSeconds(8))) Console.WriteLine("  " + Log.Scrub(d));
+            return 0;
+        }
         // --convert-save <save folder> <output folder> <Bootup.pack> switch|wiiu: a whole save converted (testing)
         if (args.Length >= 5 && args[0] == "--convert-save")
         {

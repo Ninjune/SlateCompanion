@@ -8,13 +8,15 @@ public sealed record SwInstall(string Exe, string DataRoot)
 {
     public string Folder => Path.GetDirectoryName(Exe)!;
     public bool AppImage => Exe.EndsWith(".AppImage", StringComparison.OrdinalIgnoreCase);
+    /// <summary>An AppImage a launcher unpacked into a folder (started through its AppRun).</summary>
+    public bool Unpacked => Path.GetFileName(Exe) == "AppRun";
 
     /// <summary>The release's version (sw-manifest.txt, or the AppImage's name); null for a source build.</summary>
     public string? Version
     {
         get
         {
-            if (AppImage)
+            if (AppImage || Unpacked)
             {
                 // An AppImage keeps its file name when Savage Wind updates it, so the name can be an
                 // older version than what's inside. What Savage Wind says at each start ("[savagewind] Savage Wind
@@ -89,9 +91,20 @@ public static class Launcher
             foreach (var d in new[] { Path.Combine(Home, "Applications"), Path.Combine(Home, "Downloads"), Path.Combine(Home, "Games"), Path.Combine(Home, "Desktop"), Path.Combine(Home, ".local", "bin") })
                 if (Directory.Exists(d)) foreach (var e in SafeFiles(d)) Add(e);
         }
+        // installed by Recomp Launcher or Quiver Launcher (a few folders down in Quiver's apps folder): savagewind.exe on
+        // Windows; on Linux an AppImage, or one the launcher unpacked (AppRun + usr/bin/savagewind)
+        foreach (var d in GameSearch.Walk(GameSearch.LauncherFolders(), IsSavageWindFolder, TimeSpan.FromSeconds(1), 3))
+        {
+            if (OperatingSystem.IsWindows()) { Add(Path.Combine(d, "savagewind.exe")); continue; }
+            foreach (var e in SafeFiles(d)) Add(e);
+            if (Unpacked(d)) Add(Path.Combine(d, "AppRun"));
+        }
         foreach (var e in s.SavageWindPrograms) Add(e);
         list.RemoveAll(i => s.HiddenInstalls.Contains(i.Exe, StringComparer.OrdinalIgnoreCase));
         return list;
+
+        static bool Unpacked(string d) => File.Exists(Path.Combine(d, "usr", "bin", "savagewind")) && File.Exists(Path.Combine(d, "AppRun"));
+        static bool IsSavageWindFolder(string d) => OperatingSystem.IsWindows() ? File.Exists(Path.Combine(d, "savagewind.exe")) : Unpacked(d) || SafeFiles(d).Any();
 
         static IEnumerable<string> SafeFiles(string dir)
         {
