@@ -38,7 +38,7 @@ public static class TotkScreens
         {
             ["map"] = d?.Shrines.FirstOrDefault()?.Id, ["quests"] = d?.Quests.FirstOrDefault(q => q.Category == "main")?.Id,
             ["shrines"] = d?.Shrines.FirstOrDefault()?.Id, ["compendium"] = d?.Compendium.FirstOrDefault(c => c.Id == "Animal_Bear_A")?.Id,
-            ["armor"] = d?.Armor.FirstOrDefault(a => a.Id == "Armor_001_Head")?.Id, ["cooking"] = d?.Recipes.FirstOrDefault()?.Result,
+            ["armor"] = d?.Armor.FirstOrDefault(a => a.Id == "Armor_001_Head")?.Id, ["cooking"] = "pot:Item_PlantGet_M,Item_PlantGet_M,Item_Meat_01,Item_Mushroom_E,Item_Ore_H",
         };
     }
 
@@ -453,67 +453,311 @@ public sealed class TkQuests : ViewBase
 
 // ---------------------------------------------------------------------------------------------- inventory
 
+/// <summary>
+/// Inventory: every pouch of the linked save, what's equipped (a paper doll), rupees, hearts, stamina, battery and
+/// pouch sizes, and loadouts, like Savage Wind's. Reading is read only; equipping and loadouts (opt-in, "Change
+/// equipment") edit progress.sav through TotkEquip: only while the game is closed, the slot backed up first.
+/// </summary>
 public sealed class TkInventory : ViewBase
 {
+    static readonly (string id, string label)[] Cats = [("Weapon", "Weapons"), ("Bow", "Bows"), ("Shield", "Shields"), ("Arrow", "Arrows"), ("Armor", "Armor"), ("Material", "Materials"),
+        ("Food", "Meals"), ("SpecialParts", "Zonai devices"), ("KeyItem", "Key items")];
     string cat = "Weapon";
-    readonly ContentControl body = new();
-    readonly ContentControl detail = new();
+    readonly StackPanel stats = new() { Orientation = Orientation.Horizontal, Spacing = 10 };
+    readonly ContentControl equipped = new(), loadoutsBox = new(), body = new();
+    readonly TextBlock status = Ui.Text("", "muted small");
+    readonly Dictionary<string, List<TotkProgress.PouchItem>> pouches = [];
+    Loadout? preview;
+    bool busy;
+    static bool EquipEdits => Tk.P.Settings.EquipEdits;
+
     protected override Control Build()
     {
-        var cats = Rows.Chips([("Weapon", "Weapons"), ("Bow", "Bows"), ("Shield", "Shields"), ("Arrow", "Arrows"), ("Armor", "Armor"), ("Material", "Materials"),
-            ("Food", "Meals"), ("SpecialParts", "Zonai devices"), ("KeyItem", "Key items")], cat, c => { cat = c; Draw(); });
-        var g = new Grid { ColumnDefinitions = new ColumnDefinitions("*,380"), RowDefinitions = new RowDefinitions("Auto,*") };
-        g.Children.Add(cats);
-        var sc = new ScrollViewer { Content = body, Margin = new Thickness(0, 12, 0, 0) }; Grid.SetRow(sc, 1); g.Children.Add(sc);
-        var dp = Ui.Panel(new ScrollViewer { Content = detail }, "panel glow", new Thickness(14, 12, 0, 0)); Grid.SetRow(dp, 1); Grid.SetColumn(dp, 1); g.Children.Add(dp);
-        return Rows.Page(Ui.Header("Inventory", Ui.Text("From your save · read only", "faint")), g);
+        var chips = Rows.Chips(Cats, cat, c => { cat = c; Draw(); });
+        var edits = new ToggleSwitch { IsChecked = Tk.P.Settings.EquipEdits, OnContent = "Change equipment", OffContent = "Change equipment" };
+        ToolTip.SetTip(edits, "Lets you equip, take off and apply loadouts. That changes your save: only while Tears of the Kingdom is closed, and the save is backed up first.");
+        edits.IsCheckedChanged += (_, _) => { Tk.P.SaveSettings(x => x.EquipEdits = edits.IsChecked == true); Draw(); };
+        var head = new Grid { ColumnDefinitions = new ColumnDefinitions("*,Auto") };
+        head.Children.Add(Ui.Text("EQUIPPED", "h2")); Grid.SetColumn(edits, 1); head.Children.Add(edits);
+        var page = Ui.Stack(14, Ui.Header("Inventory", status), stats, Ui.Panel(Ui.Stack(8, head, equipped), "panel glow"), loadoutsBox, chips, body);
+        return new ScrollViewer { Content = new Border { Padding = new Thickness(24, 20), Child = page } };
     }
     protected override void OnShown(object? arg) { App.Totk.Changed += Draw; Draw(); }
     public override void OnHidden() => App.Totk.Changed -= Draw;
 
+    List<TotkProgress.PouchItem> Of(string pouch) => pouches.TryGetValue(pouch, out var l) ? l : pouches[pouch] = Tk.P.Pouch(pouch);
+    TotkProgress.PouchItem? Worn(string slot) => Of(TotkEquip.Pouch(slot)).FirstOrDefault(i => i.Equipped && Equipment.SlotOf(i.Id) == slot);
+    static string NameOf(string id) => Tk.D.Name(id);
+    static int Stars(string id) => Tk.D.Armor.FirstOrDefault(a => a.Ranks.Any(r => r.Actor == id)) is { } a ? Array.FindIndex(a.Ranks, r => r.Actor == id) : 0;
+
+    static string ValueText(TotkProgress.PouchItem p, string cat) => cat switch
+    {
+        "Weapon" or "Bow" or "Shield" when Durability(p.Life) is > 0 and var d => $"durability {d}",
+        "Material" or "Arrow" or "Food" or "SpecialParts" when p.Count > 1 => $"×{p.Count}",
+        _ => "",
+    };
+
+    /// <summary>
+    /// Durability as the game shows it. Some items' Life has 2,100,000,000 added (seen on a Hylian Shield, 2100000800
+    /// for its 800), so that's taken off; anything else that large isn't shown.
+    /// </summary>
+    static int Durability(int life) => life >= 2_100_000_000 ? life - 2_100_000_000 : life >= 1_000_000_000 ? 0 : life;
+
     void Draw()
     {
         var p = Tk.P;
-        if (p.Data == null) { body.Content = Tk.NotReady(); return; }
-        if (p.Save == null) { body.Content = Ui.Empty("No save linked yet: your inventory shows here once one is."); return; }
-        var items = p.Pouch(cat);
-        var wrap = new WrapPanel { Orientation = Orientation.Horizontal };
-        foreach (var it in items)
+        pouches.Clear();
+        stats.Children.Clear();
+        if (p.Data == null) { status.Text = ""; equipped.Content = Tk.NotReady(); loadoutsBox.Content = null; body.Content = null; return; }
+        if (p.Save == null) { status.Text = "No save linked: choose one in Save files."; equipped.Content = Ui.Text("No save linked yet.", "muted small"); loadoutsBox.Content = Loadouts(); body.Content = null; return; }
+        status.Text = $"{p.Slot?.Name.Replace("slot_", "Slot ")} · saved {Ui.Ago(p.Modified ?? DateTime.Now)}";
+        void Stat(string label, string value) => stats.Children.Add(Ui.Panel(Ui.Stack(2, Ui.Text(label, "faint small"), Ui.Text(value, "h1")), "panel"));
+        Stat("RUPEES", $"{p.Rupees:N0}");
+        if (p.Save.Int("PlayerStatus.CurrentPoe") is int poe) Stat("POES", $"{poe:N0}");
+        Stat("HEARTS", $"{p.Hearts}");
+        Stat("STAMINA WHEELS", $"{p.Stamina:0.#}");
+        if (p.Energy is double en && en > 0) Stat("BATTERY", $"{en / 1000:0.#} cells");
+        int Slots(string pouch) => p.Save.Ints($"Pouch.{pouch}.ValidNum") is { Length: > 0 } a ? a[0] : 0;
+        if (Slots("Weapon") > 0) Stat("POUCH", $"{Slots("Weapon")} weapons · {Slots("Bow")} bows · {Slots("Shield")} shields");
+
+        equipped.Content = Doll();
+        loadoutsBox.Content = Loadouts();
+
+        var these = Of(cat);
+        if (these.Count == 0) { body.Content = Ui.Empty("Nothing here in this save."); return; }
+        var grid = new WrapPanel();
+        foreach (var it in these)
         {
             var info = p.Data.Item(it.Id);
-            var tile = new Button { Width = 104, Height = 118, Margin = new Thickness(0, 0, 8, 8), Padding = new Thickness(4), Classes = { "ghost" } };
-            var st = Ui.Stack(2, Tk.IconBox(it.Id, 64));
-            ((Control)st.Children[0]).HorizontalAlignment = HorizontalAlignment.Center;
-            var name = new TextBlock { Text = info?.Name ?? it.Id, FontSize = 11, TextAlignment = TextAlignment.Center, TextWrapping = TextWrapping.Wrap, MaxHeight = 30, TextTrimming = TextTrimming.CharacterEllipsis };
-            st.Children.Add(name);
-            if (cat is "Material" or "Food" or "Arrow" or "SpecialParts" && it.Count > 1) st.Children.Add(Ui.Text("×" + it.Count, "mono faint"));
-            if (it.Equipped) tile.BorderBrush = Ui.Brush("Glow");
-            tile.Content = st;
-            var item = it;
-            tile.Click += (_, _) => detail.Content = Detail(item);
-            wrap.Children.Add(tile);
+            var lines = Ui.Stack(2, Ui.Text(info?.Name ?? it.Id, "h3"));
+            var extra = new List<string> { ValueText(it, cat) };
+            if (cat == "Armor" && Stars(it.Id) is > 0 and var st) extra.Add(new string('★', st));
+            if (cat == "Material" && info?.Cure is { } c) extra.Add(Tk.D.Effects.GetValueOrDefault(c) ?? c);
+            if (it.Equipped) extra.Add("equipped");
+            var meta = string.Join(" · ", extra.Where(x => x != ""));
+            if (meta != "") lines.Children.Add(Ui.Text(meta, it.Equipped ? "small" : "muted small"));
+            if (info?.Desc is { } desc) { var d = Ui.Text(desc, "faint small"); d.TextWrapping = TextWrapping.Wrap; d.MaxHeight = 52; lines.Children.Add(d); }
+            var g = new Grid { ColumnDefinitions = new ColumnDefinitions("Auto,*"), Width = 360 };
+            var img = Tk.IconBox(it.Id, 56);
+            img.Margin = new Thickness(0, 0, 12, 0); img.VerticalAlignment = VerticalAlignment.Top;
+            g.Children.Add(img); Grid.SetColumn(lines, 1); g.Children.Add(lines);
+            var card = Ui.Panel(g, it.Equipped ? "panel glow" : "panel");
+            card.Margin = new Thickness(0, 0, 10, 10);
+            var buttons = new WrapPanel();
+            if (EquipEdits && Equipment.SlotOf(it.Id) is { } slot)
+            {
+                var item = it;
+                var btn = Ui.Button(it.Equipped ? "Take off" : "Equip", () => Equip(new() { [slot] = item.Equipped ? null : item.Index }, new() { [slot] = item.Id }), "small ghost");
+                btn.IsEnabled = !busy; btn.Margin = new Thickness(0, 4, 6, 0);
+                buttons.Children.Add(btn);
+                Drag.Source(card, $"tkpouch:{cat}:{it.Index}", null, Tk.Icon(it.Id));
+            }
+            if (cat == "Armor" && Tk.D.Armor.FirstOrDefault(a => a.Ranks.Any(r => r.Actor == it.Id)) is { } ar)
+            { var b = Ui.Button("Upgrades", () => App.Main.Go("armor", ar.Id), "small ghost"); b.Margin = new Thickness(0, 4, 6, 0); buttons.Children.Add(b); }
+            if (buttons.Children.Count > 0) lines.Children.Add(buttons);
+            ToolTip.SetTip(card, it.Id);
+            grid.Children.Add(card);
         }
-        body.Content = items.Count == 0 ? Ui.Text("Nothing here in this save.", "muted") : wrap;
-        detail.Content = items.Count > 0 ? Detail(items[0]) : null;
+        body.Content = Ui.Stack(8, Ui.Text($"{these.Count} {Cats.First(c => c.id == cat).label.ToLowerInvariant()}", "faint small"), grid);
     }
 
-    Control Detail(TotkProgress.PouchItem it)
+    TotkProgress.PouchItem? PouchOf(string payload)
     {
-        var info = Tk.P.Data?.Item(it.Id);
-        var s = Ui.Stack(10, Tk.IconBox(it.Id, 96), Ui.Text(info?.Name ?? it.Id, "h3"));
-        if (it.Equipped) s.Children.Add(Ui.Tag("Equipped", "blue"));
-        if (cat is "Weapon" or "Bow" or "Shield" && it.Life > 0) s.Children.Add(Ui.Text($"Durability left: {it.Life}", "small"));
-        if (cat is "Material" or "Food" or "Arrow" or "SpecialParts") s.Children.Add(Ui.Text($"Carried: {it.Count}", "small"));
-        if (info != null)
+        var parts = payload.Split(':');
+        return parts.Length == 3 && parts[0] == "tkpouch" && int.TryParse(parts[2], out var i) ? Of(parts[1]).FirstOrDefault(x => x.Index == i) : null;
+    }
+
+    /// <summary>The paper doll: weapon, shield, bow and arrows on the left, head, body and legs on the right, Link's outline between.</summary>
+    Control Doll()
+    {
+        string? Shown(string slot) => preview != null && preview.Slots.TryGetValue(slot, out var li) ? li?.Actor : Worn(slot)?.Id;
+        Control Slot(string slotId, bool right)
         {
-            s.Children.Add(Tk.Desc(info.Desc));
-            if (info.Hp > 0) s.Children.Add(Ui.Text($"Restores {info.Hp / 4.0:0.##} hearts raw", "small"));
-            if (info.Cure is { } c) s.Children.Add(Ui.Text("Cooking effect: " + (Tk.D.Effects.GetValueOrDefault(c) ?? c), "small"));
-            if (info.Sell > 0) s.Children.Add(Ui.Text($"Sells for {info.Sell} rupees", "faint"));
+            var actor = Shown(slotId);
+            var worn = preview == null ? Worn(slotId) : null;
+            var lines = Ui.Stack(1, Ui.Text(Equipment.SlotNames[slotId].ToUpperInvariant(), "faint small"));
+            if (actor == null) lines.Children.Add(Ui.Text("Nothing", "muted small"));
+            else
+            {
+                var n = Ui.Text(NameOf(actor), "h3"); n.TextWrapping = TextWrapping.Wrap; lines.Children.Add(n);
+                var stars = Stars(actor);
+                var meta = string.Join(" · ", new[] { stars > 0 ? new string('★', stars) : "", worn != null ? ValueText(worn, TotkEquip.Pouch(slotId)) : "" }.Where(x => x != ""));
+                if (meta != "") lines.Children.Add(Ui.Text(meta, "muted small"));
+            }
+            Control icon = actor != null ? Tk.IconBox(actor, 56)
+                : new Border { Width = 56, Height = 56, CornerRadius = new CornerRadius(10), BorderBrush = Ui.Brush("Line"), BorderThickness = new Thickness(1) };
+            var g = new Grid { ColumnDefinitions = right ? new ColumnDefinitions("Auto,*") : new ColumnDefinitions("*,Auto"), Width = 270 };
+            icon.VerticalAlignment = VerticalAlignment.Center; lines.VerticalAlignment = VerticalAlignment.Center;
+            if (right) { icon.Margin = new Thickness(0, 0, 12, 0); g.Children.Add(icon); Grid.SetColumn(lines, 1); g.Children.Add(lines); }
+            else
+            {
+                foreach (var c in lines.Children.OfType<TextBlock>()) c.TextAlignment = TextAlignment.Right;
+                lines.HorizontalAlignment = HorizontalAlignment.Right;
+                g.Children.Add(lines); icon.Margin = new Thickness(12, 0, 0, 0); Grid.SetColumn(icon, 1); g.Children.Add(icon);
+            }
+            if (EquipEdits && worn != null)
+            {
+                var off = Ui.Button("Take off", () => Equip(new() { [slotId] = null }), "small ghost");
+                off.HorizontalAlignment = right ? HorizontalAlignment.Left : HorizontalAlignment.Right;
+                off.IsEnabled = !busy;
+                lines.Children.Add(off);
+            }
+            var card = Ui.Panel(g, "panel");
+            card.Margin = new Thickness(0, 0, 0, 10);
+            card.Opacity = actor != null ? 1 : 0.6;
+            // drop an item from the pouch here to equip it
+            if (EquipEdits) Drag.Target(card, d => PouchOf(d) is { } it && Equipment.SlotOf(it.Id) == slotId, d => { var it = PouchOf(d)!; Equip(new() { [slotId] = it.Index }, new() { [slotId] = it.Id }); });
+            return card;
         }
-        if (cat == "Armor" && Tk.D.Armor.FirstOrDefault(a => a.Ranks.Any(r => r.Actor == it.Id)) is { } ar)
-            s.Children.Add(Ui.Button("Upgrades", () => App.Main.Go("armor", ar.Id), "small"));
+        // an original line drawing of Link's outline (not game artwork)
+        var figure = new Avalonia.Controls.Shapes.Path
+        {
+            Data = Geometry.Parse("M50 8a13 13 0 1 0 0.01 0z M38 20l-6 -6 M62 20l6 -6 M35 40h30l8 52H27z M35 44l-16 44 M65 44l16 44 M19 88l-3 8 M81 88l3 8 M40 92l-4 86 M60 92l4 86 M36 178h-8 M64 178h8 M50 92v30"),
+            Stroke = Ui.Brush("Glow"), StrokeThickness = 2.2, StrokeLineCap = PenLineCap.Round, StrokeJoin = PenLineJoin.Round,
+            Stretch = Stretch.Uniform, Width = 150, Height = 290, Opacity = 0.85,
+        };
+        var mid = new Border { Padding = new Thickness(24, 0), VerticalAlignment = VerticalAlignment.Center, Child = figure };
+        var left = Ui.Stack(0, Slot("Weapon", false), Slot("Shield", false), Slot("Bow", false), Slot("Arrow", false));
+        var right = Ui.Stack(0, Slot("Head", true), Slot("Upper", true), Slot("Lower", true));
+        right.VerticalAlignment = VerticalAlignment.Center;
+        var grid = new Grid { ColumnDefinitions = new ColumnDefinitions("Auto,Auto,Auto"), HorizontalAlignment = HorizontalAlignment.Center };
+        grid.Children.Add(left); Grid.SetColumn(mid, 1); grid.Children.Add(mid); Grid.SetColumn(right, 2); grid.Children.Add(right);
+        var s = Ui.Stack(10, grid);
+        if (preview != null)
+            s.Children.Add(Ui.Row(8, Ui.Tag("Preview", "orange"), Ui.Text($"Showing the loadout “{preview.Name}” (not equipped).", "small"),
+                Ui.Button("Back to what's equipped", () => { preview = null; Draw(); }, "small ghost")));
+
+        // the set: all three pieces of one set; its bonus needs every piece at ★★
+        var parts = new[] { "Head", "Upper", "Lower" }.Select(Shown).ToList();
+        var sets = parts.Select(a => a == null ? null : Tk.D.Armor.FirstOrDefault(x => x.Ranks.Any(r => r.Actor == a))).ToList();
+        if (sets.All(x => x?.Set != null) && sets.Select(x => x!.Set).Distinct().Count() == 1)
+        {
+            int min = parts.Min(a => Stars(a!));
+            var set = sets[0]!;
+            var text = min >= 2 ? $"{set.Set}: set bonus is on" : $"{set.Set}: set bonus once every piece is at ★★ (lowest now: {(min > 0 ? new string('★', min) : "no stars")})";
+            s.Children.Add(Ui.Row(8, Ui.Tag("Set", min >= 2 ? "done" : "orange"), Ui.Text(text, "small")));
+        }
+        else if (parts.Any(a => a != null))
+            s.Children.Add(Ui.Text("Wear all three pieces of one set (upgraded to ★★) for its set bonus.", "faint small"));
         return s;
+    }
+
+    /// <summary>Equips / takes off (slot → index in its pouch, null = nothing): an edit of the linked save.</summary>
+    async void Equip(Dictionary<string, int?> choice, Dictionary<string, string>? expect = null, string? what = null)
+    {
+        var slot = Tk.P.Slot?.Folder;
+        if (slot == null) { ErrorWindow.Show("No save linked", "Choose a save in Save files first."); return; }
+        if (busy) return;
+        if (TotkGame.Busy() is { } why) { ErrorWindow.Show("Equipment not changed", why); return; }
+        busy = true; Draw();
+        try
+        {
+            var done = await Task.Run(() => TotkEquip.Edit(slot, s => TotkEquip.Apply(s, choice, expect), f => TotkGame.Backup(f, "before-equip")));
+            App.Main.Toast(what ?? (done == "nothing to change" ? "Nothing to change" : "Done. Your save was backed up first."));
+            preview = null;
+            await Tk.P.RefreshAsync();
+        }
+        catch (SaveManager.SaveException e) { ErrorWindow.Show(e.Title, e.Message); }
+        catch (Exception e) when (e is IOException or InvalidDataException or UnauthorizedAccessException) { ErrorWindow.Show("Equipment not changed", e.Message, e); }
+        catch (Exception e) { ErrorWindow.Show("Equipment not changed", e.Message + " Your save was backed up before anything changed.", e); }
+        finally { busy = false; }
+        Draw();
+    }
+
+    // ---------------------------------------------------------------- loadouts
+
+    Control Loadouts()
+    {
+        var list = TotkEquip.LoadLoadouts();
+        var s = Ui.Stack(8);
+        var top = new Grid { ColumnDefinitions = new ColumnDefinitions("*,Auto") };
+        top.Children.Add(Ui.Text("LOADOUTS", "h2"));
+        var add = Ui.Row(8, Ui.Button("Save what's equipped", () => Edit(null, true), "small"), Ui.Button("New loadout", () => Edit(null, false), "small ghost"));
+        Grid.SetColumn(add, 1); top.Children.Add(add);
+        s.Children.Add(top);
+        if (list.Count == 0) s.Children.Add(Ui.Text("Save sets of gear here (weapon, shield, bow, arrows, head, body, legs) and put one on with one click.", "muted small"));
+        var wrap = new WrapPanel();
+        foreach (var l in list)
+        {
+            var (choice, _, missing) = TotkEquip.Resolve(l, Of, NameOf);
+            var icons = new WrapPanel();
+            foreach (var sl in Equipment.Slots)
+            {
+                if (!l.Slots.TryGetValue(sl, out var it)) continue;
+                Control c = it == null ? new Border { Width = 32, Height = 32, CornerRadius = new CornerRadius(6), BorderBrush = Ui.Brush("Line"), BorderThickness = new Thickness(1) } : Tk.IconBox(it.Actor, 32);
+                if (it != null && !choice.ContainsKey(sl)) c.Opacity = 0.35;
+                ToolTip.SetTip(c, $"{Equipment.SlotNames[sl]}: {(it == null ? "nothing" : NameOf(it.Actor))}{(it != null && !choice.ContainsKey(sl) ? " (not in your pouch)" : "")}");
+                c.Margin = new Thickness(0, 0, 4, 4);
+                icons.Children.Add(c);
+            }
+            var lo = l;
+            var buttons = new WrapPanel();
+            void B(string text, Action a, string cls = "small ghost") { var b = Ui.Button(text, a, cls); b.Margin = new Thickness(0, 4, 6, 0); b.IsEnabled = !busy; buttons.Children.Add(b); }
+            if (EquipEdits) B("Put on", () => Apply(lo), "small primary");
+            B("Preview", () => { preview = lo; Draw(); });
+            B("Edit", () => Edit(lo, false));
+            B("Delete", () => { var all = TotkEquip.LoadLoadouts(); all.RemoveAll(x => x.Name == lo.Name); TotkEquip.SaveLoadouts(all); Draw(); });
+            var card = Ui.Panel(Ui.Stack(4, Ui.Text(l.Name, "h3"), icons,
+                Ui.Text(missing.Count > 0 ? "Missing: " + string.Join(", ", missing) : "Everything's in your pouch", missing.Count > 0 ? "small" : "faint small"), buttons), "panel");
+            card.Width = 330; card.Margin = new Thickness(0, 0, 10, 10);
+            wrap.Children.Add(card);
+        }
+        s.Children.Add(wrap);
+        if (!EquipEdits && list.Count > 0) s.Children.Add(Ui.Text("Turn on Change equipment (above) to put a loadout on.", "faint small"));
+        return Ui.Panel(s);
+    }
+
+    void Apply(Loadout l)
+    {
+        var (choice, expect, missing) = TotkEquip.Resolve(l, Of, NameOf);
+        if (choice.Count == 0) { ErrorWindow.Show("Nothing to put on", "None of this loadout's items are in your pouch."); return; }
+        Equip(choice, expect, $"“{l.Name}” is on" + (missing.Count > 0 ? $" (skipped: {string.Join(", ", missing)})" : "") + ". Your save was backed up first.");
+    }
+
+    /// <summary>Make or change a loadout: a name and, per slot, an item from the pouch, nothing, or leave as it is.</summary>
+    async void Edit(Loadout? existing, bool fromEquipped)
+    {
+        var slots = new Dictionary<string, LoadoutItem?>(existing?.Slots ?? []);
+        if (fromEquipped)
+            foreach (var sl in Equipment.Slots)
+                slots[sl] = Worn(sl) is { } e ? new LoadoutItem(e.Id, TotkEquip.Value(e)) : null;
+        var name = new TextBox { Text = existing?.Name ?? (fromEquipped ? "My gear" : "New loadout"), Width = 420 };
+        var rows = Ui.Stack(6);
+        const string Keep = "(leave as it is)", None = "(nothing)";
+        foreach (var sl in Equipment.Slots)
+        {
+            var choices = Of(TotkEquip.Pouch(sl)).Where(i => Equipment.SlotOf(i.Id) == sl).ToList();
+            var labels = new List<string> { Keep, None };
+            labels.AddRange(choices.Select(c => $"{NameOf(c.Id)}{(sl is "Weapon" or "Bow" or "Shield" && Durability(c.Life) > 0 ? $" ({Durability(c.Life)})" : "")}"));
+            LoadoutItem? have = slots.TryGetValue(sl, out var h) ? h : null;
+            bool missingItem = have != null && !choices.Any(c => c.Id == have.Actor);
+            if (missingItem) labels.Add($"{NameOf(have!.Actor)} (not in your pouch)");
+            int sel = !slots.ContainsKey(sl) ? 0 : have == null ? 1 : missingItem ? labels.Count - 1
+                : 2 + Math.Max(0, choices.FindIndex(c => c.Id == have.Actor && TotkEquip.Value(c) == have.Value) is var i && i >= 0 ? i : choices.FindIndex(c => c.Id == have.Actor));
+            var combo = new ComboBox { ItemsSource = labels, SelectedIndex = sel, Width = 300 };
+            var slotId = sl;
+            combo.SelectionChanged += (_, _) =>
+            {
+                int k = combo.SelectedIndex;
+                if (k == 0) slots.Remove(slotId);
+                else if (k == 1) slots[slotId] = null;
+                else if (k - 2 < choices.Count) slots[slotId] = new LoadoutItem(choices[k - 2].Id, TotkEquip.Value(choices[k - 2]));
+            };
+            var row = new Border { Child = Ui.Row(10, new TextBlock { Text = Equipment.SlotNames[sl], Width = 70, VerticalAlignment = VerticalAlignment.Center }, combo), Padding = new Thickness(6, 3), CornerRadius = new CornerRadius(8), BorderThickness = new Thickness(1), BorderBrush = Brushes.Transparent };
+            rows.Children.Add(row);
+        }
+        var w = new Window { Title = existing == null ? "New loadout" : "Edit loadout", SizeToContent = SizeToContent.WidthAndHeight, CanResize = false, WindowStartupLocation = WindowStartupLocation.CenterOwner, Background = Ui.Brush("Bg") };
+        var ok = Ui.Button("Save", () => w.Close(true), "primary"); ok.IsDefault = true;
+        var cancel = Ui.Button("Cancel", () => w.Close(false), "ghost"); cancel.IsCancel = true;
+        w.Content = new Border { Padding = new Thickness(22), Child = Ui.Stack(12, Ui.Text(existing == null ? "New loadout" : "Edit loadout", "h1"), Ui.Row(10, Ui.Text("Name", "muted small"), name), rows,
+            Ui.Text("(leave as it is) keeps whatever is equipped in that slot when the loadout is put on.", "faint small"), Ui.Row(8, ok, cancel)) };
+        if (!await w.ShowDialog<bool>(App.Main)) return;
+        var nm = string.IsNullOrWhiteSpace(name.Text) ? "Loadout" : name.Text.Trim();
+        var all = TotkEquip.LoadLoadouts();
+        all.RemoveAll(x => x.Name == (existing?.Name ?? nm) || x.Name == nm);
+        all.Add(new Loadout(nm, slots));
+        TotkEquip.SaveLoadouts(all.OrderBy(x => x.Name, StringComparer.OrdinalIgnoreCase).ToList());
+        Draw();
     }
 }
 
@@ -523,9 +767,23 @@ public sealed record TkCookRow(string Id, string Name, string Meta, TotkRecipe[]
 
 public sealed class TkCooking : ViewBase
 {
-    string group = "recipes", q = "";
+    string group = "pot", q = "";
     MasterDetail<TkCookRow> md = null!;
     readonly TextBlock summary = Ui.Text("", "muted small");
+    readonly ContentControl body = new();
+    Control listPage = null!;
+    CookingPot? pot;
+    bool potLoading;
+    string? potProblem;
+    List<string>? pending;  // (put in the pot once it's ready: "pot:a,b,c" from search or screenshots)
+
+    static readonly Dictionary<string, string> Meaning = new()
+    {
+        ["hasty"] = "speed", ["mighty"] = "attack", ["tough"] = "defense", ["sneaky"] = "stealth", ["chilly"] = "heat resist", ["spicy"] = "cold resist",
+        ["electro"] = "shock resist", ["fireproof"] = "flame guard", ["hearty"] = "extra hearts", ["energizing"] = "stamina", ["enduring"] = "extra stamina",
+        ["bright"] = "glow", ["sticky"] = "slip resist", ["sunny"] = "gloom recovery", ["rapid"] = "swim speed", ["warding"] = "gloom resist",
+        ["biting"] = "attack in the cold", ["scorching"] = "attack in the heat", ["stormy"] = "attack in storms",
+    };
 
     static readonly Dictionary<string, string> Tags = new()
     {
@@ -540,9 +798,47 @@ public sealed class TkCooking : ViewBase
     {
         if (Tk.P.Data == null) return Rows.Page(Ui.Header("Cooking"), Tk.NotReady());
         md = new MasterDetail<TkCookRow>(r => Rows.Item(Tk.IconBox(r.Item?.Id ?? r.Id, 34), r.Name, r.Meta), Detail, 440, () => Ui.Text("Pick a dish or an ingredient.", "muted"));
-        var filters = Ui.Row(10, Rows.Chips([("recipes", "Recipes"), ("ingredients", "Ingredients")], group, g => { group = g; Refresh(); }), Rows.SearchBox("Find…", s => { q = s; Refresh(); }, 220));
-        summary.Text = "The game's own recipe table and ingredient values. A cooking pot simulator like Breath of the Wild's isn't there yet for Tears of the Kingdom.";
-        return Rows.Page(Ui.Header("Cooking"), Tk.ListPage(filters, summary, md));
+        var filters = Ui.Row(10, Rows.SearchBox("Find…", s => { q = s; Refresh(); }, 220));
+        summary.Text = "The game's own recipe table and ingredient values.";
+        listPage = Tk.ListPage(filters, summary, md);
+        var tabs = Rows.Chips([("pot", "Cooking pot"), ("recipes", "Recipes"), ("ingredients", "Ingredients")], group, g => { group = g; Draw(); });
+        return Rows.Page(Ui.Header("Cooking", tabs), body);
+    }
+
+    void Draw()
+    {
+        if (group != "pot") { body.Content = listPage; Refresh(); return; }
+        if (pot != null)
+        {
+            if (pending != null) { pot.Pot.Clear(); pot.Pot.AddRange(pending.Where(pot.Ingredients.Select(i => i.Id).Contains).Take(5)); pending = null; }
+            body.Content = pot.View();
+            return;
+        }
+        if (potProblem != null) { body.Content = Ui.Text(potProblem, "muted"); return; }
+        body.Content = Ui.Text("Getting the cooking pot ready from your game files…", "muted");
+        if (potLoading) return;
+        potLoading = true;
+        var folder = Tk.P.Builder.Folder;
+        var install = Tk.P.Settings.InstallFolder;
+        var d = Tk.D;
+        _ = Task.Run(() => TotkCooking.Load(folder, install, d)).ContinueWith(t => Avalonia.Threading.Dispatcher.UIThread.Post(() =>
+        {
+            potLoading = false;
+            if (t.IsCompletedSuccessfully && t.Result is { } data)
+                pot = new CookingPot(new PotSource
+                {
+                    Data = data, Icon = (id, _) => Tk.Icon(id), Desc = id => Tk.D.Item(id)?.Desc,
+                    EffectLabel = e => char.ToUpperInvariant(e[0]) + e[1..] + (Meaning.TryGetValue(e, out var m) ? $" ({m})" : ""),
+                    Carried = id => Tk.P.Save == null ? null : id == "" ? 0 : Tk.P.Pouch("Material").Where(m => m.Id == id).Sum(m => m.Count),
+                    Note = "Tears of the Kingdom's own ingredient values, recipe table and cooking constants, with the cooking steps of Breath of the Wild's pot. Not yet checked against results cooked in the game.",
+                }, Draw);
+            else
+            {
+                potProblem = t.Exception?.InnerException is { } ex ? "The cooking pot couldn't be made from your game files: " + ex.Message : "The cooking pot needs your Tears of the Kingdom game files (Settings → Games).";
+                if (t.Exception?.InnerException is { } e2) Log.Error("TOTK cooking pot", e2);
+            }
+            if (group == "pot") Draw();
+        }));
     }
 
     static Control Detail(TkCookRow r)
@@ -579,9 +875,11 @@ public sealed class TkCooking : ViewBase
     {
         if (md == null) return;
         string? pick = arg as string;
-        if (pick?.StartsWith("ing:") == true) { group = "ingredients"; pick = pick[4..]; }
+        if (pick?.StartsWith("pot:") == true) { group = "pot"; pending = [.. pick[4..].Split(',', StringSplitOptions.RemoveEmptyEntries)]; pick = null; }
+        else if (pick?.StartsWith("ing:") == true) { group = "ingredients"; pick = pick[4..]; }
         else if (pick != null) group = "recipes";
-        Refresh(pick);
+        Draw();
+        if (group != "pot") Refresh(pick);
     }
     void Refresh() => Refresh(null);
     void Refresh(string? pick)

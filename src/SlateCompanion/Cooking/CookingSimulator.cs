@@ -289,7 +289,7 @@ public static class CookingSimulator
         else if (effect != null) name = char.ToUpperInvariant(effect[0]) + effect.Substring(1) + " " + name;
 
         return new CookResult(name, recipeId, hp, full, extra, effect, level,
-            IsTimedEffect(effect) ? time : 0, price, critical, critChance, potency,
+            effect != null && (IsTimedEffect(effect) || sys.Effects[effect].BaseTime > 0) ? time : 0, price, critical, critChance, potency,  // (timed: the effect has a base time, as all of Tears of the Kingdom's timed ones do)
             effect == "energizing" ? level / 5.0 : null,
             effect == "enduring" ? level / 5.0 : null,
             warnings);

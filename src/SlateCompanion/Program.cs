@@ -44,6 +44,14 @@ public static class Program
         if (args.Length >= 3 && args[0] == "--totk-build") return Totk.TotkProbe.Build(args);
         // --totk-selftest [totk data folder] [profile folder]: checks of the TOTK readers (no game files needed without arguments)
         if (args.Length >= 1 && args[0] == "--totk-selftest") return Totk.TotkSelfTest.Run(args);
+        // --cooking-selftest: the Breath of the Wild cooking pot against its recorded in-game results
+        if (args.Length >= 1 && args[0] == "--cooking-selftest")
+        {
+            var (passed, failed, failures) = Cooking.CookingSelfTest.Run(SlateCompanion.Cooking.CookingData.Load(Path.Combine(AppContext.BaseDirectory, "Data", "ingredients.json"), Path.Combine(AppContext.BaseDirectory, "Data", "recipes.json")));
+            foreach (var f in failures.Take(20)) Console.WriteLine("FAIL " + f);
+            Console.WriteLine($"{passed} passed, {failed} failed");
+            return failed == 0 ? 0 : 1;
+        }
         // --render-model <romfs> <file[:model,...]> <out.png> [size] [auto|front|zup|back|side]: one BFRES model drawn
         // offline into a transparent PNG (paper doll prototype)
         // --render-doll <romfs> <out.png> [head=.. upper=.. lower=.. weapon=.. shield=.. bow=.. size=..]: the paper doll;

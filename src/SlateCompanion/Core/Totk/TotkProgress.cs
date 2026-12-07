@@ -19,6 +19,7 @@ public sealed class TotkSettings
     public string? ClearSkiesProgram { get; set; }
     public string? ClearSkiesPreset { get; set; }
     public bool MinimizeOnPlay { get; set; }
+    public bool EquipEdits { get; set; }                // "Change equipment" on the Inventory (edits the save)
     public Dictionary<string, int> ArmorPlan { get; set; } = [];
 }
 

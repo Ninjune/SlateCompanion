@@ -6,8 +6,9 @@ namespace SlateCompanion.Totk;
 /// <summary>
 /// A Tears of the Kingdom save file (progress.sav, caption.sav): a header, then (hash, value) pairs in 33 sections,
 /// one per data type, each opened by a zero entry; values of small types are inline, the rest are offsets into the
-/// file. Names are MurmurHash3 of the game's data names ("PlayerStatus.CurrentRupee"). Read only: the file is read in
-/// one go (opened shared) and closed.
+/// file. Names are MurmurHash3 of the game's data names ("PlayerStatus.CurrentRupee"). The file is read in one go
+/// (opened shared) and closed; <see cref="SetInt"/> changes a number in the copy in memory, which <see cref="Data"/>
+/// gives back to be written (TotkEquip does that, with a backup first).
 /// </summary>
 public sealed class TotkSave
 {
@@ -21,6 +22,7 @@ public sealed class TotkSave
 
     readonly byte[] d;
     readonly Dictionary<uint, (T type, uint v)> e = [];
+    readonly Dictionary<uint, int> at = [];  // where each entry is in the table (an inline value is 4 bytes after)
     readonly HashSet<ulong> keys = [];
     public uint Version { get; }
 
@@ -49,6 +51,7 @@ public sealed class TotkSave
                 continue;
             }
             e[h] = (t, v);
+            at[h] = i;
         }
     }
 
@@ -158,6 +161,31 @@ public sealed class TotkSave
         foreach (var (_, x) in e.OrderBy(kv => kv.Value.v))
             if (x.type == T.String64 && x.v + 64 <= d.Length && CStr((int)x.v, 64) is { Length: > 0 } s) return s;
         return null;
+    }
+
+    /// <summary>The file's bytes, with any changes made by <see cref="SetInt"/>.</summary>
+    public byte[] Data => d;
+
+    /// <summary>
+    /// Sets an int, or element <paramref name="index"/> of an int array, in place (the file's size and layout stay the
+    /// same). False when the save has no such int or the index is outside the array.
+    /// </summary>
+    public bool SetInt(string name, int value, int index = 0)
+    {
+        uint h = Mm3.Hash(name);
+        if (!e.TryGetValue(h, out var x)) return false;
+        if (x.type == T.Int)
+        {
+            if (index != 0) return false;
+            BinaryPrimitives.WriteInt32LittleEndian(d.AsSpan(at[h] + 4), value);
+            e[h] = (T.Int, unchecked((uint)value));
+            return true;
+        }
+        if (x.type != T.IntArray) return false;
+        int o = (int)x.v, n = (int)U32(o);
+        if (index < 0 || index >= n || o + 4 + (long)n * 4 > d.Length) return false;
+        BinaryPrimitives.WriteInt32LittleEndian(d.AsSpan(o + 4 + index * 4), value);
+        return true;
     }
 
     public IEnumerable<(uint hash, T type, uint value)> Entries => e.Select(kv => (kv.Key, kv.Value.type, kv.Value.v));

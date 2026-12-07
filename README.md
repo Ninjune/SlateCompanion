@@ -83,12 +83,12 @@ On first start, pick **Breath of the Wild**, **Tears of the Kingdom** or both; y
 
 - **The map** in three layers, **Sky, Surface and Depths**, with every shrine, lightroot, Skyview tower, Korok, cave and well, your own pins, and the spot of your last save.
 - **Checklists ticked from your save**: 152 shrines, 120 lightroots, 15 towers, 1000 Korok seeds (800 found, 100 reunited), caves, wells, main quests, side adventures, side and shrine quests, and the Hyrule Compendium. Quests show the step your save is on.
-- **Inventory** (read from your save), **Armor & upgrades** with the Great Fairy costs against what you own, **Cooking** recipes, the **Compendium** with pictures, the game's **Tips**, search (Ctrl K), and the Zelda Dungeon TOTK guide.
-- **Play**: starts TOTK, with Clear Skies if you use it. **Save files**: your slots with their pictures and places, back up, and restore (from the app's backups or the game's own `save-backup`; the slot as it was is backed up first, and nothing is written while the game runs).
+- **Inventory** with stats, what's equipped, **Change equipment** and **loadouts** (an edit of your save: only while the game is closed, backed up first), **Armor & upgrades** with the Great Fairy costs against what you own, the **Cooking pot** (drop ingredients in and see the dish, from your game's own cooking values) and recipes, the **Compendium** with pictures, the game's **Tips**, search (Ctrl K), and the Zelda Dungeon TOTK guide.
+- **Play**: starts TOTK, with Clear Skies if you use it. **Save files**: your slots with their pictures and places, back up, import, export (.zip), copy, delete, and restore (from the app's backups or the game's own `save-backup`; the slot as it was is backed up first, and nothing is written while the game runs).
 
 **Not there for TOTK (yet):**
 - **Link's live position**: the TOTK PC port has no companion socket, so the map shows where you last saved.
-- **Changing equipment, Link in 3D, the cooking simulator** and save conversion are Breath of the Wild only. The TOTK inventory is read-only.
+- **Link in 3D** and save conversion are Breath of the Wild only. The TOTK cooking pot hasn't been checked against meals cooked in the game yet.
 - **Play time** is shown only for saves inside the install's own profile folder.
 - Bubbul gems, schematics and Autobuild aren't tracked, and about 19 quests have no state the save shows (tick those by hand).
 

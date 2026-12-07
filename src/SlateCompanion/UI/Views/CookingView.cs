@@ -15,17 +15,32 @@ public sealed class CookingView : ViewBase
         ["hasty"] = "Hasty (speed)", ["sneaky"] = "Sneaky (stealth)", ["mighty"] = "Mighty (attack)", ["tough"] = "Tough (defense)",
         ["enduring"] = "Enduring (extra stamina)", ["energizing"] = "Energizing (stamina)", ["hearty"] = "Hearty (extra hearts)",
     };
-    readonly List<string> pot = [];
+    CookingPot pot = null!;
+    Dictionary<string, int>? carried;
+
+    /// <summary>How many of each thing the linked save's pouch holds (null: no save).</summary>
+    static Dictionary<string, int>? Carried()
+    {
+        if (Program.Demo || App.Progress.SlotPath is not { } p) return null;
+        try { return Equipment.Pouch(SaveFile.Load(Path.Combine(p, "game_data.sav"))).GroupBy(x => x.actor).ToDictionary(g => g.Key, g => g.Sum(x => x.value)); }
+        catch (Exception e) when (e is IOException or InvalidDataException or UnauthorizedAccessException or FormatException) { return null; }
+    }
     readonly ContentControl body = new();
     string tab = "pot", cat = "", q = "";
-    bool bloodMoon;
     CookingData data = null!;
     List<Ingredient> ings = [];
 
     protected override Control Build()
     {
         data = App.Data.Cooking;
+        carried = Carried();
         ings = data.Ingredients.Where(i => i.VariantOf == null || i.VariantOf.Count == 0).OrderBy(i => i.Name).ToList();
+        pot = new CookingPot(new PotSource
+        {
+            Data = data, Icon = (id, size) => Assets.Icon(id, size), Desc = Assets.Desc, DishActor = Assets.DishActor,
+            Pot = Assets.PotPicture, EnsurePot = Assets.EnsurePotAsync, EffectLabel = e => EffectLabel.GetValueOrDefault(e, e),
+            Carried = id => carried == null ? null : carried.GetValueOrDefault(id),
+        }, Draw);
         var tabs = Rows.Chips([("pot", "Cooking pot"), ("recipes", "Recipes"), ("ingredients", "Ingredients")], tab, t => { tab = t; q = ""; Draw(); });
         return Rows.Page(Ui.Header("Cooking", tabs), body);
     }
@@ -34,13 +49,13 @@ public sealed class CookingView : ViewBase
     {
         if (arg is ValueTuple<string, string> a)
         {
-            if (a.Item1 == "ingredient") { tab = "pot"; pot.Clear(); pot.Add(a.Item2); }
+            if (a.Item1 == "ingredient") { tab = "pot"; pot.Pot.Clear(); pot.Pot.Add(a.Item2); }
             else if (a.Item1 == "recipe") { tab = "recipes"; q = Ui.Norm(data.DishNameById.GetValueOrDefault(a.Item2)); }
         }
         Draw();
     }
 
-    void Draw() => body.Content = tab switch { "recipes" => Recipes(), "ingredients" => Ingredients(), _ => Pot() };
+    void Draw() => body.Content = tab switch { "recipes" => Recipes(), "ingredients" => Ingredients(), _ => pot.View() };
 
     static string Pretty(string category) => GameData.TitleCase(category.Replace('_', ' '));
 
@@ -50,130 +65,6 @@ public sealed class CookingView : ViewBase
         var box = new ComboBox { ItemsSource = new[] { "All" }.Concat(raw.Select(Pretty)).ToList(), SelectedIndex = cat == "" ? 0 : raw.IndexOf(cat) + 1, MinWidth = 150 };
         box.SelectionChanged += (_, _) => { cat = box.SelectedIndex <= 0 ? "" : raw[box.SelectedIndex - 1]; Draw(); };
         return box;
-    }
-
-    Control Pot()
-    {
-        var potView = PotView();
-        var bm = new CheckBox { Content = "Blood Moon", IsChecked = bloodMoon };
-        bm.IsCheckedChanged += (_, _) => { bloodMoon = bm.IsChecked == true; Draw(); };
-        var left = Ui.Stack(12, Ui.Text("POT", "h2"), potView, Ui.Row(10, Ui.Button("Empty the pot", () => { pot.Clear(); Draw(); }, "small"), bm), Result());
-
-        var search = Rows.SearchBox("Find an ingredient…", s => { q = s; Draw(); }, 220, q);
-        var grid = new WrapPanel { Orientation = Orientation.Horizontal };
-        foreach (var i in ings.Where(i => (cat == "" || i.Category == cat) && (q == "" || Ui.Norm(i.Name).Contains(q))))
-        {
-            var label = Ui.Stack(0, Ui.Text(i.Name, "small"), Ui.Text(string.Join(" · ", new[] { i.Effect, i.Hearts > 0 ? $"{i.Hearts / 4.0:0.##}♥" : null }.Where(x => x != null)) is { Length: > 0 } s ? s : Pretty(i.Category), "faint"));
-            var pic = Ui.Img(Assets.Icon(i.Id, 32), 32);
-            var b = new Button
-            {
-                Width = 176, Margin = new Thickness(0, 0, 6, 6), Padding = new Thickness(7, 5), HorizontalContentAlignment = HorizontalAlignment.Left,
-                Content = pic != null ? Ui.Row(8, pic, label) : label,
-            };
-            if (Assets.Desc(i.Id) is string tip) ToolTip.SetTip(b, tip);
-            var id = i.Id;
-            // drag it into the pot, or click it
-            Drag.Source(b, "ing:" + id, () => Add(id));
-            grid.Children.Add(b);
-        }
-        var right = new Grid { RowDefinitions = new RowDefinitions("Auto,*") };
-        right.Children.Add(Ui.Row(10, search, CategoryBox()));
-        var gridScroll = new ScrollViewer { Content = grid, Margin = new Thickness(0, 10, 0, 0) };
-        Grid.SetRow(gridScroll, 1); right.Children.Add(gridScroll);
-        var g = new Grid { ColumnDefinitions = new ColumnDefinitions("*,*") };
-        g.Children.Add(Ui.Panel(left, "panel glow", new Thickness(0, 0, 14, 0)));
-        var r = Ui.Panel(right); Grid.SetColumn(r, 1); g.Children.Add(r);
-        return g;
-    }
-
-    void Add(string id)
-    {
-        if (pot.Count >= 5) { App.Main.Toast("The pot holds five ingredients"); return; }
-        pot.Add(id);
-        Draw();
-    }
-
-    /// <summary>
-    /// The cooking pot: the game's own pot (Item_CookSet), rendered once from the player's game files, with what's in
-    /// it sitting in its opening. Ingredients are dragged in (or clicked in the list); click one here to take it out.
-    /// </summary>
-    Control PotView()
-    {
-        const double W = 380, H = 300;
-        var canvas = new Canvas { Width = W, Height = H };
-        if (Assets.PotPicture() is { } pic)
-        {
-            var img = new Image { Source = pic, Width = W, Height = H, Stretch = Stretch.Uniform };
-            canvas.Children.Add(img);
-        }
-        else
-        {
-            // until the game's pot is drawn (a moment, the first time): a plain outline in its place
-            var outline = new Avalonia.Controls.Shapes.Path
-            {
-                Data = Geometry.Parse("M70 120h240 M80 120c0 90 40 130 110 130s110-40 110-130 M150 250l-20 40 M230 250l20 40 M120 290h140"),
-                Stroke = Ui.Brush("LineHi"), StrokeThickness = 3, StrokeLineCap = PenLineCap.Round,
-            };
-            canvas.Children.Add(outline);
-            // redrawn only if the picture can now be shown: a pot.png that's there but won't decode (cut short, held by
-            // OneDrive) made this redraw, find no picture, and ask again, on and on (even minimized)
-            _ = Assets.EnsurePotAsync().ContinueWith(t => Avalonia.Threading.Dispatcher.UIThread.Post(() => { if (t.IsCompletedSuccessfully && t.Result && Assets.PotPicture() != null) Draw(); }));
-        }
-        // what's in the pot: in an arc over its opening, each one taken out by a click
-        for (int i = 0; i < pot.Count; i++)
-        {
-            int idx = i;
-            double a = Math.PI * (0.18 + 0.64 * (pot.Count == 1 ? 0.5 : (double)i / (pot.Count - 1)));
-            double cx = W / 2 - Math.Cos(a) * 120, cy = 92 - Math.Sin(a) * 48;
-            var ing = data.IngredientById[pot[i]];
-            Control face = Assets.Icon(pot[i], 64) is { } icon ? new Image { Source = icon, Width = 58, Height = 58 }
-                : new TextBlock { Text = ing.Name, FontSize = 11, TextWrapping = TextWrapping.Wrap, Width = 58, TextAlignment = TextAlignment.Center };
-            var b = new Button { Content = face, Padding = new Thickness(2), Background = new SolidColorBrush(Look.Parse("#B0071116")), BorderBrush = Ui.Brush("Glow"), CornerRadius = new CornerRadius(30), Width = 66, Height = 66 };
-            ToolTip.SetTip(b, ing.Name + " (click to take it out)");
-            b.Click += (_, _) => { pot.RemoveAt(idx); Draw(); };
-            Canvas.SetLeft(b, cx - 33); Canvas.SetTop(b, cy - 33);
-            canvas.Children.Add(b);
-        }
-        var hint = Ui.Text(pot.Count == 0 ? "Drag ingredients into the pot, or click them" : $"{pot.Count} of 5 · click one to take it out", "faint small");
-        hint.HorizontalAlignment = HorizontalAlignment.Center;
-        var target = new Border { Child = Ui.Stack(4, canvas, hint), Padding = new Thickness(8), CornerRadius = new CornerRadius(18), BorderThickness = new Thickness(1.5), BorderBrush = Brushes.Transparent, HorizontalAlignment = HorizontalAlignment.Center };
-        Drag.Target(target, d => d.StartsWith("ing:", StringComparison.Ordinal) && pot.Count < 5, d => Add(d[4..]));
-        return target;
-    }
-
-    Control Result()
-    {
-        if (pot.Count == 0) return Ui.Text("Add up to five ingredients. The result uses the game's own cooking rules.", "muted");
-        CookResult r;
-        try { r = CookingSimulator.Cook(pot, data, bloodMoon); }
-        catch (ArgumentException e) { return Ui.Text(e.Message, "muted"); }
-        var dish = Ui.Text(r.Name); dish.FontSize = 22; dish.FontWeight = FontWeight.SemiBold; dish.Foreground = Ui.Brush("Glow2");
-        var actor = Assets.DishActor(r.RecipeId, r.Effect);
-        var pic = Ui.Img(Assets.Icon(actor, 72), 72);
-        var s = Ui.Stack(8, Ui.Text("RESULT", "eyebrow"), pic != null ? Ui.Row(12, pic, dish) : dish);
-        if (Ui.GameDesc(Assets.Desc(actor) ?? Assets.Desc(r.RecipeId)) is { } gd) s.Children.Add(gd);
-        if (r.FullRestore) s.Children.Add(Ui.Row(8, Ui.Tag("Full recovery", "done"), Ui.Text($"+{r.ExtraHearts} extra hearts")));
-        else s.Children.Add(Ui.Row(8, Hearts(r.Hearts), Ui.Text(r.Hearts == 4 ? "1 heart" : $"{r.Hearts / 4.0:0.##} hearts", "muted")));
-        if (r.Effect != null)
-        {
-            var parts = new List<string>();
-            if (r.Level is > 0 and <= 3 && r.Effect is not ("hearty" or "energizing" or "enduring")) parts.Add($"level {r.Level}");
-            if (r.DurationSec > 0) parts.Add($"{r.DurationSec / 60}:{r.DurationSec % 60:00}");
-            if (r.StaminaWheels is double w) parts.Add($"{w:0.#} wheel{(w == 1 ? "" : "s")}");
-            if (r.ExtraStaminaWheels is double ew) parts.Add($"+{ew:0.#} wheels");
-            s.Children.Add(Ui.Row(8, Ui.Tag(EffectLabel.GetValueOrDefault(r.Effect, r.Effect), "orange"), Ui.Text(string.Join(" · ", parts), "small")));
-        }
-        s.Children.Add(Ui.Text($"Sells for {r.SellPrice} rupees · critical cook: {r.Critical} ({r.CritChance}%)", "muted small"));
-        foreach (var w in r.Warnings) s.Children.Add(new Border { Classes = { "note" }, Child = Ui.Text(w, "small") });
-        return s;
-    }
-
-    static Control Hearts(int quarters)
-    {
-        int full = Math.Min(quarters / 4, 30);
-        var t = Ui.Text(new string('♥', full) + (quarters % 4 > 0 ? "♥" : ""));
-        t.Foreground = new SolidColorBrush(Look.Parse("#FF6B81")); t.FontSize = 18;
-        return t;
     }
 
     Control Recipes()
@@ -208,7 +99,7 @@ public sealed class CookingView : ViewBase
                 Ui.Text($"Hearts (raw): {i.Hearts / 4.0:0.##} · sells for {i.SellPrice} rupees" + (i.BuyPrice > 0 ? $" · buy {i.BuyPrice}" : ""), "small"),
                 Ui.Text(i.Effect != null ? $"Effect: {EffectLabel.GetValueOrDefault(i.Effect, i.Effect)} (potency {i.Potency})" : "No effect", "small"),
                 Ui.Text(string.IsNullOrEmpty(i.WhereFound) ? "" : "Where: " + i.WhereFound, "small muted"),
-                Ui.Button("Put in the pot", () => { tab = "pot"; if (pot.Count < 5) pot.Add(i.Id); Draw(); }, "small")),
+                Ui.Button("Put in the pot", () => { tab = "pot"; if (pot.Pot.Count < 5) pot.Pot.Add(i.Id); Draw(); }, "small")),
             420, () => Ui.Text("Pick an ingredient.", "muted"));
         md.SetItems(ings.Where(i => (cat == "" || i.Category == cat) && (q == "" || Ui.Norm(i.Name).Contains(q))).ToList());
         var search = Rows.SearchBox("Find an ingredient…", s => { q = s; Draw(); }, 260, q);

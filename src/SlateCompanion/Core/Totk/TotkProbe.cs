@@ -60,6 +60,38 @@ public static class TotkProbe
                 uint clear = Mm3.Hash("Clear");
                 Console.WriteLine("shrines clear: " + Enumerable.Range(0, 160).Count(i => s.Enum($"DungeonState.Dungeon{i:000}") == clear));
             }
+            else if (what.StartsWith("cook:"))
+            {
+                // cook:<built data folder>:<ingredient,...>[;<ingredient,...>...]: the pot's results (the data folder is the app's totk/game)
+                var parts = what[5..].Split(':', 2);
+                var data = TotkData.Load(Path.Combine(parts[0], "data.json")) ?? throw new FileNotFoundException("No data.json in " + parts[0]);
+                var cook = TotkCooking.Load(parts[0], args[1], data)!;
+                Console.WriteLine($"{cook.Ingredients.Count} ingredients, {cook.Table.Recipes.Count} recipes, {cook.Table.SingleRecipes.Count} single recipes");
+                foreach (var set in parts[1].Split(';', StringSplitOptions.RemoveEmptyEntries))
+                {
+                    var ids = set.Split(',').Select(x => cook.Ingredients.FirstOrDefault(i => i.Id == x || i.Name.Equals(x, StringComparison.OrdinalIgnoreCase))?.Id ?? x).ToList();
+                    try
+                    {
+                        var r = Cooking.CookingSimulator.Cook(ids, cook);
+                        Console.WriteLine($"{set} => {r.Name} ({r.RecipeId}) {r.Hearts / 4.0:0.##} hearts{(r.FullRestore ? $" full +{r.ExtraHearts}" : "")} {r.Effect} L{r.Level} {r.DurationSec}s price {r.SellPrice} crit {r.CritChance}% {string.Join(" / ", r.Warnings)}");
+                    }
+                    catch (ArgumentException e) { Console.WriteLine($"{set} => {e.Message}"); }
+                }
+            }
+            else if (what.StartsWith("list:"))
+            {
+                // list:<prefix>[:contains]: game files under a folder (developer look-around)
+                var parts = what[5..].Split(':', 2);
+                foreach (var p in f.List(parts[0]).Where(p => parts.Length < 2 || p.Contains(parts[1], StringComparison.OrdinalIgnoreCase)).Take(400)) Console.WriteLine(p);
+            }
+            else if (what.StartsWith("pack:"))
+            {
+                // pack:<file>[:inner]: what an archive holds, or one file in it as JSON
+                var parts = what[5..].Split(':', 2);
+                var sarc = GameAssets.Sarc(f.Read(parts[0]));
+                if (parts.Length < 2) foreach (var k in sarc.Keys.OrderBy(k => k)) Console.WriteLine(k);
+                else Console.WriteLine(System.Text.Json.JsonSerializer.Serialize(Byml.Parse(sarc[parts[1]]), new System.Text.Json.JsonSerializerOptions { WriteIndented = true }));
+            }
             else if (what.StartsWith("byml:"))
             {
                 var o = Byml.Parse(f.Read(what[5..]));
