@@ -1,6 +1,7 @@
 using System.Text.Json;
 using Avalonia;
 using Avalonia.Controls;
+using Avalonia.Input;
 using Avalonia.Layout;
 using Avalonia.Threading;
 using Xilium.CefGlue;
@@ -19,8 +20,8 @@ namespace SlateCompanion.UI.Views;
 public sealed class ZeldaDungeonView : ViewBase
 {
     public const string Host = "zeldadungeon.net";
-    public const string HomeUrl = "https://www.zeldadungeon.net/wiki/The_Legend_of_Zelda:_Breath_of_the_Wild";
-    public const string TotkUrl = "https://www.zeldadungeon.net/wiki/The_Legend_of_Zelda:_Tears_of_the_Kingdom";
+    public const string HomeUrl = "https://www.zeldadungeon.net/breath-of-the-wild-walkthrough/";
+    public const string TotkUrl = "https://www.zeldadungeon.net/tears-of-the-kingdom-walkthrough/";
     readonly string home, homeLabel;
     // (SLATE_ZD_UNLOAD_SECONDS shortens it for tests)
     static readonly TimeSpan UnloadAfter = int.TryParse(Environment.GetEnvironmentVariable("SLATE_ZD_UNLOAD_SECONDS"), out var t) && t > 0 ? TimeSpan.FromSeconds(t) : TimeSpan.FromSeconds(30);
@@ -30,7 +31,7 @@ public sealed class ZeldaDungeonView : ViewBase
     readonly TextBlock address = new() { VerticalAlignment = VerticalAlignment.Center, TextTrimming = Avalonia.Media.TextTrimming.CharacterEllipsis };
     readonly DispatcherTimer unloadTimer = new() { Interval = UnloadAfter };
     Button back = null!, forward = null!;
-    AvaloniaCefBrowser? web;
+    Page? web;
     Uri last = new(HomeUrl);
     double scrollY;  // where the page was scrolled to when it was last hidden (restored after a reload)
     Uri? scrollFor;
@@ -41,7 +42,7 @@ public sealed class ZeldaDungeonView : ViewBase
     Button noticeBack = null!;
     Uri? outside;
 
-    public ZeldaDungeonView(string? homeUrl = null, string label = "Breath of the Wild")
+    public ZeldaDungeonView(string? homeUrl = null, string label = "Walkthrough")
     {
         home = homeUrl ?? HomeUrl; homeLabel = label;
         last = new Uri(home);
@@ -50,8 +51,8 @@ public sealed class ZeldaDungeonView : ViewBase
 
     protected override Control Build()
     {
-        back = Ui.Button("Back", () => web?.GoBack(), "small ghost");
-        forward = Ui.Button("Forward", () => web?.GoForward(), "small ghost");
+        back = Ui.Button("Back", () => Step(-1), "small ghost");
+        forward = Ui.Button("Forward", () => Step(1), "small ghost");
         var reload = Ui.Button("Reload", () => { if (web == null) Load(); else web.Reload(); }, "small ghost");
         var homeBtn = Ui.Button(homeLabel, () => Navigate(new Uri(home)), "small ghost");
         var toBrowser = Ui.Button("Open in your browser", () => ErrorWindow.OpenPath(Current?.ToString() ?? last.ToString()), "small");
@@ -75,12 +76,27 @@ public sealed class ZeldaDungeonView : ViewBase
         body.Children.Add(bar);
         Grid.SetRow(notice, 1); body.Children.Add(notice);
         Grid.SetRow(host, 2); body.Children.Add(host);
+        // the mouse's own back and forward buttons, over the page (Chromium would take them for clicks)
+        host.AddHandler(PointerPressedEvent, (_, e) =>
+        {
+            var kind = e.GetCurrentPoint(host).Properties.PointerUpdateKind;
+            if (kind == PointerUpdateKind.XButton1Pressed) { Step(-1); e.Handled = true; }
+            else if (kind == PointerUpdateKind.XButton2Pressed) { Step(1); e.Handled = true; }
+        }, Avalonia.Interactivity.RoutingStrategies.Tunnel);
+        host.AddHandler(PointerReleasedEvent, (_, e) =>
+        {
+            if (e.InitialPressMouseButton is MouseButton.XButton1 or MouseButton.XButton2) e.Handled = true;
+        }, Avalonia.Interactivity.RoutingStrategies.Tunnel);
         var note = Ui.Text("Zelda Dungeon's website, as it is. Not part of Slate Companion.", "faint small");
         return Rows.Page(Ui.Header("Zelda Dungeon", note), body);
     }
 
     /// <summary>Opens a Zelda Dungeon page in this tab.</summary>
     public static void Open(string url) => App.Main.Go("zeldadungeon", url);
+
+    /// <summary>(for --web-check) what the Back and Forward buttons show and the address now; and pressing Back.</summary>
+    internal (bool back, bool forward, string? address) TestState => (back.IsEnabled, forward.IsEnabled, web?.Address);
+    internal void TestBack() => Step(-1);
 
     Uri? Current => web?.Address is { Length: > 0 } a && Uri.TryCreate(a, UriKind.Absolute, out var u) ? u : null;
 
@@ -118,7 +134,7 @@ public sealed class ZeldaDungeonView : ViewBase
             host.Child = Unavailable(problem);
             return;
         }
-        var w = new AvaloniaCefBrowser { Address = last.ToString() };
+        var w = new Page { Address = last.ToString() };
         w.Settings.WindowlessFrameRate = 30;  // (plenty for reading; half the work of 60)
         // The page can never open anything outside this tab: no new windows, no browser, no other program. Only the
         // player's own press on "Open in your browser" does that.
@@ -138,12 +154,7 @@ public sealed class ZeldaDungeonView : ViewBase
             var url = e.Frame.Url;
             Dispatcher.UIThread.Post(() => PageLoaded(w, url));
         };
-        w.LoadingStateChange += (_, e) => Dispatcher.UIThread.Post(() =>
-        {
-            if (web != w) return;
-            back.IsEnabled = e.CanGoBack;
-            forward.IsEnabled = e.CanGoForward;
-        });
+        w.LoadingStateChange += (_, e) => { if (!e.IsLoading) Dispatcher.UIThread.Post(() => { if (web == w) History(w, null); }); };
         web = w;
         host.Child = w;
         address.Text = last.ToString();
@@ -151,7 +162,7 @@ public sealed class ZeldaDungeonView : ViewBase
         Log.Info("Zelda Dungeon: page opened");
     }
 
-    void PageLoaded(AvaloniaCefBrowser w, string url)
+    void PageLoaded(Page w, string url)
     {
         if (web != w || !Uri.TryCreate(url, UriKind.Absolute, out var s)) return;
         if (IsZeldaDungeon(s)) { last = s; if (outside != null && noticeBack.IsVisible) HideNotice(); }
@@ -174,7 +185,7 @@ public sealed class ZeldaDungeonView : ViewBase
 
     void HideNotice() { notice.IsVisible = false; outside = null; }
 
-    async void RememberScroll(AvaloniaCefBrowser w)
+    async void RememberScroll(Page w)
     {
         try
         {
@@ -203,6 +214,76 @@ public sealed class ZeldaDungeonView : ViewBase
         Ui.Text("Zelda Dungeon can't be shown here", "h3"),
         new TextBlock { Text = problem, TextWrapping = Avalonia.Media.TextWrapping.Wrap, MaxWidth = 560, HorizontalAlignment = HorizontalAlignment.Left },
         Ui.Row(8, Ui.Button("Open in your browser", () => ErrorWindow.OpenPath(last.ToString()), "primary small")));
+
+    /// <summary>
+    /// Back (-1) or Forward (1) to the nearest page that's really another page: the website's "are you human" check
+    /// leaves its own addresses (?__cf_chl_...) in the history, and going back to one shows a broken check again.
+    /// </summary>
+    void Step(int dir)
+    {
+        if (web is { } w) History(w, dir);
+    }
+
+    /// <summary>Reads the page's history (Chromium answers on its own thread), then steps or just updates the buttons.</summary>
+    void History(Page w, int? dir)
+    {
+        var host = w.Cef?.GetHost();
+        if (host == null) { back.IsEnabled = forward.IsEnabled = false; return; }
+        host.GetNavigationEntries(new Entries(list => Dispatcher.UIThread.Post(() =>
+        {
+            if (web != w) return;
+            int cur = list.FindIndex(e => e.current);
+            if (cur < 0) return;
+            int Find(int d)
+            {
+                var here = Plain(list[cur].url);
+                // the nearest other page; a clean entry of it is preferred over the check's address of it
+                for (int i = cur + d; i >= 0 && i < list.Count; i += d)
+                {
+                    var page = Plain(list[i].url);
+                    if (page == here) continue;
+                    for (int j = i; j >= 0 && j < list.Count && Plain(list[j].url) == page; j += d)
+                        if (!Check(list[j].url)) return j;
+                    return i;
+                }
+                return -1;
+            }
+            int b = Find(-1), f = Find(1);
+            back.IsEnabled = b >= 0;
+            forward.IsEnabled = f >= 0;
+            int to = dir is -1 ? b : dir is 1 ? f : -1;
+            if (to < 0) return;
+            if (Check(list[to].url)) w.Address = Plain(list[to].url);  // (only the check's address of it is left: the page itself)
+            else w.ExecuteJavaScript($"history.go({to - cur})");
+        })), false);
+    }
+
+    static bool Check(string url) => url.Contains("__cf_chl", StringComparison.Ordinal);
+
+    /// <summary>An address without its #part and the check's own query, to tell pages apart.</summary>
+    static string Plain(string url)
+    {
+        if (!Uri.TryCreate(url, UriKind.Absolute, out var u)) return url;
+        var q = string.Join("&", u.Query.TrimStart('?').Split('&', StringSplitOptions.RemoveEmptyEntries).Where(p => !p.StartsWith("__cf_chl", StringComparison.Ordinal)));
+        return u.GetLeftPart(UriPartial.Path) + (q.Length > 0 ? "?" + q : "");
+    }
+
+    /// <summary>The browser control, with Chromium's own browser object reachable (for its history).</summary>
+    sealed class Page : AvaloniaCefBrowser
+    {
+        public CefBrowser? Cef => UnderlyingBrowser;
+    }
+
+    sealed class Entries(Action<List<(string url, bool current)>> done) : CefNavigationEntryVisitor
+    {
+        readonly List<(string url, bool current)> list = [];
+        protected override bool Visit(CefNavigationEntry entry, bool current, int index, int total)
+        {
+            list.Add((entry.Url, current));
+            if (index == total - 1) done(list);
+            return true;
+        }
+    }
 
     static bool IsZeldaDungeon(Uri u) => u.Host.Equals(Host, StringComparison.OrdinalIgnoreCase) || u.Host.EndsWith("." + Host, StringComparison.OrdinalIgnoreCase);
 

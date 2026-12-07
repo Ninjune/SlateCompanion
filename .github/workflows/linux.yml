@@ -91,6 +91,7 @@ jobs:
           export SLATECOMPANION_DATA="$PWD/web" SLATE_ZD_UNLOAD_SECONDS=3 SLATE_WEB_WAIT=20
           xvfb-run -a -s "-screen 0 1440x900x24" "$APP" --botw --web-check "$PWD/web-shots" | tee web.txt
           grep -qF "chromium present, page opened 1, closed 1" web.txt
+          grep -qF "web-check: back works" web.txt
           colours=$(convert web-shots/zeldadungeon.png -crop 1000x500+300+250 -format %k info:)
           echo "colours in the page: $colours"; test "$colours" -gt 20
           cp web-shots/zeldadungeon.png screenshot-zeldadungeon.png

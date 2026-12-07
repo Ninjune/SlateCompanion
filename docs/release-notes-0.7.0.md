@@ -15,6 +15,7 @@
 ### 🌐 Zelda Dungeon tab, built in everywhere
 - Pages now show in **Chromium that ships inside Slate Companion**, the same on Windows and Linux: no Edge WebView2 or WebKitGTK to install, and the tab can't come up blank on a system that lacks them.
 - The app's search and other overlays now draw over the page.
+- Each game's tab opens on Zelda Dungeon's walkthrough for that game. **Back** and **Forward** (and the mouse's side buttons) skip the addresses the site's "are you human" check leaves in the history.
 - The first visit may show the site's "Verify you are human" box: tick it once and it's remembered.
 - The download is bigger for it (the Linux AppImage is about 195 MB).
 

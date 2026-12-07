@@ -62,7 +62,7 @@ jobs:
           Start-Process publish\SlateCompanion.exe -ArgumentList '--botw', '--web-check', "`"$PWD\web-shots`"" -Wait -RedirectStandardOutput web.txt
           $out = Get-Content web.txt -Raw
           $out
-          if (-not $out.Contains('chromium present, page opened 1, closed 1')) { Get-Content "$PWD\web\logs\*.log" -ErrorAction SilentlyContinue; exit 1 }
+          if (-not $out.Contains('chromium present, page opened 1, closed 1') -or -not $out.Contains('web-check: back works')) { Get-Content "$PWD\web\logs\*.log" -ErrorAction SilentlyContinue; exit 1 }
           Add-Type -AssemblyName System.Drawing
           $bmp = [System.Drawing.Bitmap]::FromFile("$PWD\web-shots\zeldadungeon.png")
           $colours = @{}

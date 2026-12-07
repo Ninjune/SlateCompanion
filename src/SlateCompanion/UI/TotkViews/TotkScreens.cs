@@ -25,7 +25,7 @@ public static class TotkScreens
         "armor" => new TkArmor(),
         "saves" => new TkSaves(),
         "guides" => new TkGuides(),
-        "zeldadungeon" => new ZeldaDungeonView(ZeldaDungeonView.TotkUrl, "Tears of the Kingdom"),
+        "zeldadungeon" => new ZeldaDungeonView(ZeldaDungeonView.TotkUrl),
         "settings" => new TkSettingsView(),
         _ => new TkHome(),
     };

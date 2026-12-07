@@ -219,6 +219,29 @@ public sealed class MainWindow : Window
         Go("zeldadungeon");
         await Task.Delay(TimeSpan.FromSeconds(int.TryParse(Environment.GetEnvironmentVariable("SLATE_WEB_WAIT"), out var w) && w > 0 ? w : 20));
         Shot("zeldadungeon.png");
+        // Back and Forward: a second page, then back to the first
+        if (views.GetValueOrDefault("zeldadungeon") is ZeldaDungeonView zd)
+        {
+            var first = zd.TestState.address;
+            Go("zeldadungeon", "https://www.zeldadungeon.net/wiki/Link");
+            await Task.Delay(8000);
+            var mid = zd.TestState;
+            zd.TestBack();
+            await Task.Delay(8000);
+            var after = zd.TestState;
+            Report($"first {first}; second {mid.address} (back {(mid.back ? "on" : "off")}); after Back {after.address} (forward {(after.forward ? "on" : "off")})");
+            Report(mid.back && after.address == first && after.forward ? "back works" : "back broken");
+            // a page whose only history entry is the website's check address (as after "Verify you are human")
+            Go("zeldadungeon", "https://www.zeldadungeon.net/wiki/Main_Page?__cf_chl_tk=test");
+            await Task.Delay(8000);
+            Go("zeldadungeon", "https://www.zeldadungeon.net/wiki/Zelda");
+            await Task.Delay(8000);
+            zd.TestBack();
+            await Task.Delay(8000);
+            var clean = zd.TestState.address;
+            Report($"after Back past a check address: {clean}");
+            Report(clean == "https://www.zeldadungeon.net/wiki/Main_Page" ? "back past the check works" : "back past the check broken");
+        }
         search.Open();
         await Task.Delay(800);
         Shot("zeldadungeon-search.png");
