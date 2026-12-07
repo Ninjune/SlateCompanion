@@ -37,6 +37,10 @@ public static class Program
         TaskScheduler.UnobservedTaskException += (_, e) => { Log.Error("Background task failed", e.Exception); e.SetObserved(); };
 
         if (args.Length >= 2 && args[0] == "--build-map") return BuildMapCli(args[1]);
+        if (args.Length >= 3 && args[0] == "--totk-probe") return Totk.TotkProbe.Run(args);
+        if (args.Length >= 3 && args[0] == "--totk-build") return Totk.TotkProbe.Build(args);
+        // --totk-selftest [totk data folder] [profile folder]: checks of the TOTK readers (no game files needed without arguments)
+        if (args.Length >= 1 && args[0] == "--totk-selftest") return Totk.TotkSelfTest.Run(args);
         // --render-model <romfs> <file[:model,...]> <out.png> [size] [auto|front|zup|back|side]: one BFRES model drawn
         // offline into a transparent PNG (paper doll prototype)
         // --render-doll <romfs> <out.png> [head=.. upper=.. lower=.. weapon=.. shield=.. bow=.. size=..]: the paper doll;

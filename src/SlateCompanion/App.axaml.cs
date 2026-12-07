@@ -1,4 +1,5 @@
 using Avalonia;
+using TotkNs = SlateCompanion.Totk;
 using Avalonia.Controls.ApplicationLifetimes;
 using Avalonia.Markup.Xaml;
 
@@ -11,6 +12,33 @@ public partial class App : Application
     public static Progress Progress { get; private set; } = null!;
     public static MapBuilder MapBuilder { get; private set; } = null!;
     public static MainWindow Main { get; private set; } = null!;
+    public static TotkNs.TotkProgress Totk { get; private set; } = null!;
+    /// <summary>The checklist of the game on screen.</summary>
+    public static TotkNs.IChecks Checks => UI.Look.Totk ? Totk : Progress;
+
+    /// <summary>The games set up so far (an older profile with game files built: Breath of the Wild).</summary>
+    public static List<string> Games => Progress.Settings.Games ?? (Progress.Settings.SetupSeen || MapBuilder.Complete ? ["botw"] : []);
+
+    /// <summary>
+    /// Shows the other game: its look, its screens and its own settings and saves. The window is made afresh (screens
+    /// keep state of their game), in the same place and size.
+    /// </summary>
+    public static void SwitchGame(string game)
+    {
+        if (game == UI.Look.Game) return;
+        Progress.SaveSettings(s => s.Game = game);
+        UI.Look.Apply(game);
+        if (Current?.ApplicationLifetime is not IClassicDesktopStyleApplicationLifetime desktop) return;
+        var old = Main;
+        Main = new MainWindow { Width = old.Width, Height = old.Height, WindowState = old.WindowState == Avalonia.Controls.WindowState.Minimized ? Avalonia.Controls.WindowState.Normal : old.WindowState };
+        Main.Position = old.Position;
+        Main.WindowStartupLocation = Avalonia.Controls.WindowStartupLocation.Manual;
+        desktop.MainWindow = Main;
+        Main.Show();
+        old.Detach();
+        old.Close();
+        if (UI.Look.Totk) _ = Totk.RefreshAsync(); else _ = Progress.RefreshAsync();
+    }
 
     public override void Initialize() => AvaloniaXamlLoader.Load(this);
 
@@ -27,14 +55,18 @@ public partial class App : Application
         Data = GameData.Load(Path.Combine(AppContext.BaseDirectory, "Data"));
         Progress = new Progress(Store, Data);
         MapBuilder = new MapBuilder(Store.Folder);
+        Totk = new TotkNs.TotkProgress(Store.Folder);
+        var game = Program.Args.Contains("--totk") ? "totk" : Program.Args.Contains("--botw") ? "botw" : Progress.Settings.Game;
+        UI.Look.Apply(game);
         if (ApplicationLifetime is IClassicDesktopStyleApplicationLifetime desktop)
         {
             Main = new MainWindow();
             desktop.MainWindow = Main;
-            desktop.Exit += (_, _) => Progress.Dispose();
+            desktop.Exit += (_, _) => { Progress.Dispose(); Totk.Dispose(); };
         }
         base.OnFrameworkInitializationCompleted();
         _ = Progress.RefreshAsync();
+        _ = Totk.RefreshAsync();
         FirstRunSearch();
         SyncDesktopEntries();
     }

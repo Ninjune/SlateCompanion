@@ -128,7 +128,7 @@ public sealed class CookingView : ViewBase
             var ing = data.IngredientById[pot[i]];
             Control face = Assets.Icon(pot[i], 64) is { } icon ? new Image { Source = icon, Width = 58, Height = 58 }
                 : new TextBlock { Text = ing.Name, FontSize = 11, TextWrapping = TextWrapping.Wrap, Width = 58, TextAlignment = TextAlignment.Center };
-            var b = new Button { Content = face, Padding = new Thickness(2), Background = new SolidColorBrush(Color.Parse("#B0071116")), BorderBrush = Ui.Brush("Glow"), CornerRadius = new CornerRadius(30), Width = 66, Height = 66 };
+            var b = new Button { Content = face, Padding = new Thickness(2), Background = new SolidColorBrush(Look.Parse("#B0071116")), BorderBrush = Ui.Brush("Glow"), CornerRadius = new CornerRadius(30), Width = 66, Height = 66 };
             ToolTip.SetTip(b, ing.Name + " (click to take it out)");
             b.Click += (_, _) => { pot.RemoveAt(idx); Draw(); };
             Canvas.SetLeft(b, cx - 33); Canvas.SetTop(b, cy - 33);
@@ -172,7 +172,7 @@ public sealed class CookingView : ViewBase
     {
         int full = Math.Min(quarters / 4, 30);
         var t = Ui.Text(new string('♥', full) + (quarters % 4 > 0 ? "♥" : ""));
-        t.Foreground = new SolidColorBrush(Color.Parse("#FF6B81")); t.FontSize = 18;
+        t.Foreground = new SolidColorBrush(Look.Parse("#FF6B81")); t.FontSize = 18;
         return t;
     }
 

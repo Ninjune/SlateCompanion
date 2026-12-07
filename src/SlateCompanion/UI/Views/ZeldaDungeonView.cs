@@ -18,6 +18,8 @@ public sealed class ZeldaDungeonView : ViewBase
 {
     public const string Host = "zeldadungeon.net";
     public const string HomeUrl = "https://www.zeldadungeon.net/wiki/The_Legend_of_Zelda:_Breath_of_the_Wild";
+    public const string TotkUrl = "https://www.zeldadungeon.net/wiki/The_Legend_of_Zelda:_Tears_of_the_Kingdom";
+    readonly string home, homeLabel;
     // (SLATE_ZD_UNLOAD_SECONDS shortens it for tests)
     static readonly TimeSpan UnloadAfter = int.TryParse(Environment.GetEnvironmentVariable("SLATE_ZD_UNLOAD_SECONDS"), out var t) && t > 0 ? TimeSpan.FromSeconds(t) : TimeSpan.FromSeconds(30);
     public static int Loads, Unloads;  // (for tests: how often the page was created and closed)
@@ -38,17 +40,22 @@ public sealed class ZeldaDungeonView : ViewBase
     Button noticeBack = null!;
     Uri? outside;
 
-    public ZeldaDungeonView() => unloadTimer.Tick += (_, _) => Unload("not looked at for a while");
+    public ZeldaDungeonView(string? homeUrl = null, string label = "Breath of the Wild")
+    {
+        home = homeUrl ?? HomeUrl; homeLabel = label;
+        last = new Uri(home);
+        unloadTimer.Tick += (_, _) => Unload("not looked at for a while");
+    }
 
     protected override Control Build()
     {
         back = Ui.Button("Back", () => web?.GoBack(), "small ghost");
         forward = Ui.Button("Forward", () => web?.GoForward(), "small ghost");
         var reload = Ui.Button("Reload", () => { if (web == null) Load(); else web.Refresh(); }, "small ghost");
-        var home = Ui.Button("Breath of the Wild", () => Navigate(new Uri(HomeUrl)), "small ghost");
+        var homeBtn = Ui.Button(homeLabel, () => Navigate(new Uri(home)), "small ghost");
         var toBrowser = Ui.Button("Open in your browser", () => ErrorWindow.OpenPath(web?.Source?.ToString() ?? last.ToString()), "small");
         var bar = new Grid { ColumnDefinitions = new ColumnDefinitions("Auto,*,Auto"), Margin = new Thickness(0, 0, 0, 10) };
-        bar.Children.Add(Ui.Row(6, back, forward, reload, home));
+        bar.Children.Add(Ui.Row(6, back, forward, reload, homeBtn));
         address.Margin = new Thickness(12, 0);
         address.Classes.Add("muted"); address.Classes.Add("small");
         Grid.SetColumn(address, 1); bar.Children.Add(address);

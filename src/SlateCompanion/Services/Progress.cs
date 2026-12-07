@@ -13,7 +13,7 @@ public sealed record Counts(int Shrines, int ShrinesDlc, int Towers, int Koroks,
 /// e.g. "shrine:Dungeon000", "korok:A01", "sideQuests:&lt;id&gt;". The save is read on a worker thread when the game
 /// writes it; only the save in use is watched. Changed is raised on the UI thread.
 /// </summary>
-public sealed class Progress : IDisposable
+public sealed class Progress : SlateCompanion.Totk.IChecks, IDisposable
 {
     readonly Store store;
     readonly GameData data;

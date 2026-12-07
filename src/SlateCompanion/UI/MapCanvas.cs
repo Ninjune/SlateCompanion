@@ -69,15 +69,15 @@ public sealed class MapCanvas : Control
     bool dragged;
     int generation;
 
-    static readonly IBrush Background = new SolidColorBrush(Color.Parse("#0B181C"));
-    static readonly IBrush Edge = new SolidColorBrush(Color.Parse("#05090C"));
-    static readonly Pen DarkPen = new(new SolidColorBrush(Color.Parse("#CC000000")), 1.5);
+    readonly IBrush Background = new SolidColorBrush(Look.Parse("#0B181C"));
+    readonly IBrush Edge = new SolidColorBrush(Look.Parse("#05090C"));
+    readonly Pen DarkPen = new(new SolidColorBrush(Look.Parse("#CC000000")), 1.5);
     // made once, not on every frame
-    static readonly IBrush LiveFill = new SolidColorBrush(Color.Parse("#4039C6FF")), LiveDot = new SolidColorBrush(Color.Parse("#39C6FF")), RingFill = new SolidColorBrush(Color.Parse("#38FF9A3C"));
-    static readonly Pen LivePen = new(new SolidColorBrush(Color.Parse("#7039C6FF")), 2), LiveDotPen = new(Brushes.White, 2.5);
-    static readonly Pen GridLine = new(new SolidColorBrush(Color.Parse("#2839C6FF")), 1), GridEdge = new(new SolidColorBrush(Color.Parse("#6039C6FF")), 1.5);
+    readonly IBrush LiveFill = new SolidColorBrush(Look.Parse("#4039C6FF")), LiveDot = new SolidColorBrush(Look.Parse("#39C6FF")), RingFill = new SolidColorBrush(Look.Parse("#38FF9A3C"));
+    readonly Pen LivePen = new(new SolidColorBrush(Look.Parse("#7039C6FF")), 2), LiveDotPen = new(Brushes.White, 2.5);
+    readonly Pen GridLine = new(new SolidColorBrush(Look.Parse("#2839C6FF")), 1), GridEdge = new(new SolidColorBrush(Look.Parse("#6039C6FF")), 1.5);
     // race routes: Korok gold while pending, a faint grey once done
-    static readonly Pen RaceLineGold = new(new SolidColorBrush(Color.Parse("#FFD45E")), 1.2), RaceLineDone = new(new SolidColorBrush(Color.Parse("#7C8A7A"), 0.5), 1.2);
+    readonly Pen RaceLineGold = new(new SolidColorBrush(Look.Parse("#FFD45E")), 1.2), RaceLineDone = new(new SolidColorBrush(Look.Parse("#7C8A7A"), 0.5), 1.2);
     static readonly Dictionary<double, StreamGeometry> Diamonds = [];
     static readonly Dictionary<IBrush, Pen> RingPens = [];
 
@@ -227,7 +227,7 @@ public sealed class MapCanvas : Control
     {
         StartPoint = new RelativePoint(p, RelativeUnit.Absolute),
         EndPoint = new RelativePoint(p + YawDir(yaw) * ConeLength, RelativeUnit.Absolute),
-        GradientStops = { new GradientStop(Color.Parse("#9039C6FF"), 0), new GradientStop(Color.Parse("#0039C6FF"), 1) },
+        GradientStops = { new GradientStop(Look.Parse("#9039C6FF"), 0), new GradientStop(Look.Parse("#0039C6FF"), 1) },
     };
 
     // Night blue, dawn and dusk orange; made once and picked by the hour (a few steps, so no new brush per frame).
@@ -272,7 +272,7 @@ public sealed class MapCanvas : Control
         return key.z == tz && key.x >= tx0 - 1 && key.x <= tx1 + 1 && key.y >= ty0 - 1 && key.y <= ty1 + 1;
     }
 
-    static void DrawItem(DrawingContext ctx, MapItem it, Point p)
+    void DrawItem(DrawingContext ctx, MapItem it, Point p)
     {
         double s = it.Size, r = s / 2;
         switch (it.Shape)

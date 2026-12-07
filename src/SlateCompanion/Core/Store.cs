@@ -6,6 +6,8 @@ namespace SlateCompanion;
 
 public sealed class AppSettings
 {
+    public string Game { get; set; } = "botw";            // the game on screen: "botw" (Savage Wind) or "totk" (TOTK PC)
+    public List<string>? Games { get; set; }              // the games set up (null: from before Tears of the Kingdom, Breath of the Wild only)
     public List<string> SavageWindFolders { get; set; } = [];
     public List<string> CemuFolders { get; set; } = [];
     public List<string> CustomFolders { get; set; } = [];

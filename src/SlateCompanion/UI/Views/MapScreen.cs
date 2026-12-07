@@ -44,8 +44,8 @@ public sealed class MapScreen : ViewBase
         ["memory"] = Ui.Glyphs["compendium"],
         ["great_fairy"] = "M16 4Q17.6 14.4 28 16Q17.6 17.6 16 28Q14.4 17.6 4 16Q14.4 14.4 16 4z M25 4v5M22.5 6.5h5M7 23v4M5 25h4",
     };
-    static readonly Color Beast = Color.Parse("#FF6BB0"), Memory = Color.Parse("#F7D77A"), Fairy = Color.Parse("#F59CFF");
-    static readonly Color Todo = Color.Parse("#FF9A3C"), DoneC = Color.Parse("#4FD2FF"), Gold = Color.Parse("#FFD45E"), Grey = Color.Parse("#7C8A7A");
+    static readonly Color Beast = Look.Parse("#FF6BB0"), Memory = Look.Parse("#F7D77A"), Fairy = Look.Parse("#F59CFF");
+    static readonly Color Todo = Look.Parse("#FF9A3C"), DoneC = Look.Parse("#4FD2FF"), Gold = Look.Parse("#FFD45E"), Grey = Look.Parse("#7C8A7A");
     const double KorokIconZoom = 6;
 
     readonly MapCanvas canvas = new();
@@ -79,13 +79,13 @@ public sealed class MapScreen : ViewBase
         var zoomOut = Ui.Button("−", () => canvas.ZoomBy(-0.5), "small");
         var zoomBox = Ui.Stack(4, zoomIn, zoomOut);
         zoomBox.Margin = new Thickness(12); zoomBox.HorizontalAlignment = HorizontalAlignment.Left; zoomBox.VerticalAlignment = VerticalAlignment.Top;
-        var coordBox = new Border { Child = coords, Background = new SolidColorBrush(Color.Parse("#D9071116")), BorderBrush = Ui.Brush("Line"), BorderThickness = new Thickness(1), CornerRadius = new CornerRadius(8), Padding = new Thickness(10, 4), Margin = new Thickness(12), HorizontalAlignment = HorizontalAlignment.Left, VerticalAlignment = VerticalAlignment.Bottom };
+        var coordBox = new Border { Child = coords, Background = new SolidColorBrush(Look.Parse("#D9071116")), BorderBrush = Ui.Brush("Line"), BorderThickness = new Thickness(1), CornerRadius = new CornerRadius(8), Padding = new Thickness(10, 4), Margin = new Thickness(12), HorizontalAlignment = HorizontalAlignment.Left, VerticalAlignment = VerticalAlignment.Bottom };
         var mapArea = new Grid();
         mapArea.Children.Add(canvas);
         mapArea.Children.Add(zoomBox);
         mapArea.Children.Add(coordBox);
         // the game's time of day, while the live position is on
-        clockBox = new Border { Child = clock, Background = new SolidColorBrush(Color.Parse("#D9071116")), BorderBrush = Ui.Brush("Line"), BorderThickness = new Thickness(1), CornerRadius = new CornerRadius(8), Padding = new Thickness(12, 6), Margin = new Thickness(12), HorizontalAlignment = HorizontalAlignment.Right, VerticalAlignment = VerticalAlignment.Top, IsVisible = false };
+        clockBox = new Border { Child = clock, Background = new SolidColorBrush(Look.Parse("#D9071116")), BorderBrush = Ui.Brush("Line"), BorderThickness = new Thickness(1), CornerRadius = new CornerRadius(8), Padding = new Thickness(12, 6), Margin = new Thickness(12), HorizontalAlignment = HorizontalAlignment.Right, VerticalAlignment = VerticalAlignment.Top, IsVisible = false };
         mapArea.Children.Add(clockBox);
 
         detailsPanel = Ui.Panel(details, "panel glow");
@@ -115,7 +115,7 @@ public sealed class MapScreen : ViewBase
             Ui.Panel(Ui.Stack(6, Ui.Text("Position", "h3"), savedInfo, Ui.Button("Show save spot", () => { if (App.Progress.Position is { } p) canvas.SetView(p[0], p[2], Math.Max(canvas.Zoom, 6)); }, "small"), liveInfo, follow, viewCone, dayNight)),
             new Border { Classes = { "note" }, Child = Ui.Text("Right-click the map to drop your own pin. The map is © Nintendo.", "small muted") });
         var sideScroll = new ScrollViewer { Content = new Border { Padding = new Thickness(14), Child = side } };
-        var sideBorder = new Border { Width = 300, Child = sideScroll, BorderBrush = Ui.Brush("Line"), BorderThickness = new Thickness(1, 0, 0, 0), Background = new SolidColorBrush(Color.Parse("#EB071116")) };
+        var sideBorder = new Border { Width = 300, Child = sideScroll, BorderBrush = Ui.Brush("Line"), BorderThickness = new Thickness(1, 0, 0, 0), Background = new SolidColorBrush(Look.Parse("#EB071116")) };
 
         var g = new Grid { ColumnDefinitions = new ColumnDefinitions("*,300") };
         g.Children.Add(mapArea);
@@ -175,7 +175,7 @@ public sealed class MapScreen : ViewBase
         foreach (var p in pins)
         {
             var it = new MapItem { X = p.X, Z = p.Z, Id = "pin", Tag = p, Size = 26 };
-            if (useGame && Icons.Tinted(GameIcon["pin"], Color.Parse("#FF5D5D")) is { } b) { it.Shape = MarkShape.Icon; it.Icon = b; it.Outline = Icons.Outline(GameIcon["pin"]); }
+            if (useGame && Icons.Tinted(GameIcon["pin"], Look.Parse("#FF5D5D")) is { } b) { it.Shape = MarkShape.Icon; it.Icon = b; it.Outline = Icons.Outline(GameIcon["pin"]); }
             else { it.Shape = MarkShape.Circle; it.Fill = Brushes.White; it.Size = 14; }
             byLayer["pins"].Add(it); canvas.Items.Add(it);
         }
@@ -240,14 +240,14 @@ public sealed class MapScreen : ViewBase
             if (Boxed.Contains(m.Type)) { it.Icon = Icons.Plain(name); it.Outline = null; }
             else
             {
-                var c = m.Type is "shrine" or "shrine_dlc" or "tower" ? (done ? DoneC : Todo) : Color.Parse("#E8F4F8");
+                var c = m.Type is "shrine" or "shrine_dlc" or "tower" ? (done ? DoneC : Todo) : Look.Parse("#E8F4F8");
                 it.Icon = Icons.Tinted(name, c); it.Outline = Icons.Outline(name);
             }
             if (it.Icon != null) return;
         }
         it.Shape = m.Type is "shrine" or "shrine_dlc" ? MarkShape.Diamond : MarkShape.Circle;
         var color = Layers.First(l => l.types.Contains(m.Type)).color;
-        it.Fill = new SolidColorBrush(Color.Parse(done ? "#4FD2FF" : color), done ? 0.55 : 1);
+        it.Fill = new SolidColorBrush(Look.Parse(done ? "#4FD2FF" : color), done ? 0.55 : 1);
         it.Size = m.Type is "divine_beast" ? 20 : m.Type is "shrine" or "shrine_dlc" or "tower" or "great_fairy" ? 16 : 11;
     }
 
@@ -270,7 +270,7 @@ public sealed class MapScreen : ViewBase
         "memory" => Icons.Drawn(DrawnIcon["memory"], Memory),
         "great_fairy" => Icons.Drawn(DrawnIcon["great_fairy"], Fairy),
         "places" => Icons.Plain(GameIcon["village"]),
-        "pins" => Icons.Tinted(GameIcon["pin"], Color.Parse("#FF5D5D")),
+        "pins" => Icons.Tinted(GameIcon["pin"], Look.Parse("#FF5D5D")),
         _ => null,
     };
 
@@ -292,7 +292,7 @@ public sealed class MapScreen : ViewBase
             // the map's own icon for the layer; a coloured dot only if the icons aren't there
             Control swatch = useGame && RowIcon(id) is { } icon
                 ? new Image { Source = icon, Width = id is "memory" or "great_fairy" or "places" ? 20 : 30, Height = id is "memory" or "great_fairy" or "places" ? 20 : 30, Stretch = Stretch.Uniform, Margin = new Thickness(-4) }
-                : new Border { Width = 11, Height = 11, CornerRadius = new CornerRadius(6), Background = new SolidColorBrush(Color.Parse(color)), BoxShadow = BoxShadows.Parse($"0 0 6 0 {color}") };
+                : new Border { Width = 11, Height = 11, CornerRadius = new CornerRadius(6), Background = new SolidColorBrush(Look.Parse(color)), BoxShadow = BoxShadows.Parse($"0 0 6 0 {color}") };
             var g = new Grid { ColumnDefinitions = new ColumnDefinitions("Auto,28,*,Auto") };
             g.Children.Add(cb);
             Grid.SetColumn(swatch, 1); if (swatch is Border) swatch.Margin = new Thickness(0, 0, 8, 0); swatch.VerticalAlignment = VerticalAlignment.Center; swatch.HorizontalAlignment = HorizontalAlignment.Center; g.Children.Add(swatch);

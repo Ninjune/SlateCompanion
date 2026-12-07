@@ -48,6 +48,7 @@ public sealed class SettingsView : ViewBase
 
 
         var page = Ui.Stack(16, Ui.Header("Saves & settings"),
+            Ui.Panel(GamesPanel(), "panel"),
             new Grid { ColumnDefinitions = new ColumnDefinitions("*,*"), Children = { add, Wrap(live, 1) } },
             Ui.Panel(mapBox, "panel"),
             Ui.Panel(LauncherPanel(), "panel"),
@@ -282,4 +283,24 @@ public sealed class SettingsView : ViewBase
         }
         catch (Exception) { }
     }
+
+    /// <summary>The games on the switch at the top: the other one can be set up (or taken off the switch) here.</summary>
+    static Control GamesPanel()
+    {
+        var games = Ui.Stack(8, Ui.Text("GAMES", "h2"), Ui.Text("The switch at the top of the window moves between the games set up here. Each keeps its own settings, saves and look.", "faint"));
+        foreach (var g in new[] { "botw", "totk" })
+        {
+            bool on = App.Games.Contains(g);
+            var row = new Grid { ColumnDefinitions = new ColumnDefinitions("*,Auto") };
+            row.Children.Add(Ui.Stack(1, Ui.Text(Look.GameName(g), "h3"), Ui.Text(g == "totk" ? "TOTK PC" : "Savage Wind", "faint")));
+            var game = g;
+            Control right = g == Look.Game ? Ui.Tag("On screen", "blue")
+                : on ? Ui.Button("Switch to it", () => App.SwitchGame(game), "small")
+                : Ui.Button("Set it up", () => { App.Progress.SaveSettings(x => x.Games = [.. App.Games.Append(game).Distinct()]); App.SwitchGame(game); }, "small primary");
+            Grid.SetColumn(right, 1); row.Children.Add(right);
+            games.Children.Add(row);
+        }
+        return games;
+    }
+
 }

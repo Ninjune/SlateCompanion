@@ -12,8 +12,9 @@ namespace SlateCompanion.UI;
 public static class Ui
 {
     public static IBrush Brush(string key) => (IBrush)Application.Current!.FindResource(key)!;
-    public static readonly IBrush TodoBrush = new SolidColorBrush(Color.Parse("#FF9A3C"));
-    public static readonly IBrush DoneBrush = new SolidColorBrush(Color.Parse("#4FD2FF"));
+    public static IBrush TodoBrush => Look.Totk ? todoZ ??= new SolidColorBrush(Look.Parse("#FF9A3C")) : todo ??= new SolidColorBrush(Color.Parse("#FF9A3C"));
+    static IBrush? todo, todoZ, done, doneZ;
+    public static IBrush DoneBrush => Look.Totk ? doneZ ??= new SolidColorBrush(Look.Parse("#4FD2FF")) : done ??= new SolidColorBrush(Color.Parse("#4FD2FF"));
 
     // Line-art rune glyphs on a 32x32 grid (original drawings, not Nintendo artwork).
     public static readonly Dictionary<string, string> Glyphs = new()
@@ -56,6 +57,17 @@ public static class Ui
     /// <summary>The Sheikah eye of the title bar: an original line drawing.</summary>
     public static Control Eye(double width = 40)
     {
+        if (Look.Totk)
+        {
+            // Tears of the Kingdom: an original ring emblem (a circle, a spiral and a gold square), not the game's
+            var ring = new Path
+            {
+                Data = Geometry.Parse("M32 4a16 16 0 1 0 0.01 0z M32 12a8 8 0 1 0 0.01 0z M32 16a4 4 0 1 1-0.01 0 M16 20h-10 M58 20h-10 M32 36v6"),
+                Stroke = Brush("Glow"), StrokeThickness = 2.4, Stretch = Stretch.Uniform, Width = width, Height = width * 0.62,
+            };
+            var square = new Avalonia.Controls.Shapes.Rectangle { Width = width * 0.09, Height = width * 0.09, Fill = Brush("Orange"), RenderTransform = new RotateTransform(45) };
+            return new Grid { Children = { ring, square }, Width = width, Height = width * 0.62 };
+        }
         var p = new Path
         {
             Data = Geometry.Parse("M4 20 Q32 -2 60 20 Q32 42 4 20Z M25 20a7 7 0 1 0 14 0a7 7 0 1 0-14 0 M30 20a2 2 0 1 0 4 0a2 2 0 1 0-4 0"),
@@ -117,11 +129,11 @@ public static class Ui
         {
             CornerRadius = new CornerRadius(height / 2),
             Background = orange
-                ? new LinearGradientBrush { StartPoint = new RelativePoint(0, 0, RelativeUnit.Relative), EndPoint = new RelativePoint(1, 0, RelativeUnit.Relative), GradientStops = { new(Color.Parse("#FF7A1A"), 0), new(Color.Parse("#FF9A3C"), 1) } }
-                : new LinearGradientBrush { StartPoint = new RelativePoint(0, 0, RelativeUnit.Relative), EndPoint = new RelativePoint(1, 0, RelativeUnit.Relative), GradientStops = { new(Color.Parse("#39C6FF"), 0), new(Color.Parse("#7FE3FF"), 1) } },
+                ? new LinearGradientBrush { StartPoint = new RelativePoint(0, 0, RelativeUnit.Relative), EndPoint = new RelativePoint(1, 0, RelativeUnit.Relative), GradientStops = { new(Look.Parse("#FF7A1A"), 0), new(Look.Parse("#FF9A3C"), 1) } }
+                : new LinearGradientBrush { StartPoint = new RelativePoint(0, 0, RelativeUnit.Relative), EndPoint = new RelativePoint(1, 0, RelativeUnit.Relative), GradientStops = { new(Look.Parse("#39C6FF"), 0), new(Look.Parse("#7FE3FF"), 1) } },
             HorizontalAlignment = HorizontalAlignment.Left,
         };
-        var track = new Border { Height = height, CornerRadius = new CornerRadius(height / 2), Background = new SolidColorBrush(Color.Parse("#1A39C6FF")), Child = fill, ClipToBounds = true };
+        var track = new Border { Height = height, CornerRadius = new CornerRadius(height / 2), Background = new SolidColorBrush(Look.Parse("#1A39C6FF")), Child = fill, ClipToBounds = true };
         track.SizeChanged += (_, e) => fill.Width = e.NewSize.Width * f;
         return track;
     }
@@ -136,7 +148,7 @@ public static class Ui
         var b = new Button { Content = path, Padding = new Thickness(0), Background = Brushes.Transparent, BorderThickness = new Thickness(0), Width = 26, Height = 26 };
         void Draw()
         {
-            bool save = App.Progress.FromSave(key), on = App.Progress.IsDone(key);
+            bool save = App.Checks.FromSave(key), on = App.Checks.IsDone(key);
             path.Data = Geometry.Parse(on ? "M11 1.8 19 6.4v9.2L11 20.2 3 15.6V6.4z M7 11.3l2.8 2.7L15.2 8" : "M11 1.8 19 6.4v9.2L11 20.2 3 15.6V6.4z");
             path.Stroke = save ? Brush("Glow") : on ? Brush("Done") : Brush("Faint");
             ToolTip.SetTip(b, save ? "Done in your save" : on ? "Ticked by hand (click to untick)" : "Not done (click to tick by hand)");
@@ -145,8 +157,8 @@ public static class Ui
         b.Click += (_, e) =>
         {
             e.Handled = true;
-            if (App.Progress.FromSave(key)) return;
-            App.Progress.ToggleManual(key);
+            if (App.Checks.FromSave(key)) return;
+            App.Checks.ToggleManual(key);
             Draw();
             changed?.Invoke();
         };
@@ -216,7 +228,7 @@ public static class Ui
         var t = new TextBlock { Text = text, TextWrapping = TextWrapping.Wrap, FontStyle = FontStyle.Italic, Foreground = Brush("Text"), LineHeight = 20 };
         return new Border
         {
-            BorderBrush = Brush("Glow"), BorderThickness = new Thickness(2, 0, 0, 0), Padding = new Thickness(10, 4), Background = new SolidColorBrush(Color.Parse("#0D39C6FF")),
+            BorderBrush = Brush("Glow"), BorderThickness = new Thickness(2, 0, 0, 0), Padding = new Thickness(10, 4), Background = new SolidColorBrush(Look.Parse("#0D39C6FF")),
             CornerRadius = new CornerRadius(0, 8, 8, 0),
             Child = Stack(4, Text(label, "label"), t),
         };

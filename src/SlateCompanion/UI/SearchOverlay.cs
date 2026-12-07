@@ -21,7 +21,7 @@ public sealed class SearchOverlay : Border
     {
         this.go = go;
         IsVisible = false;
-        Background = new SolidColorBrush(Color.Parse("#C7020A0E"));
+        Background = new SolidColorBrush(Look.Parse("#C7020A0E"));
         results.ItemTemplate = new FuncDataTemplate<SearchHit>((h, _) =>
         {
             var g = new Grid { ColumnDefinitions = new ColumnDefinitions("100,*,Auto") };
@@ -38,7 +38,7 @@ public sealed class SearchOverlay : Border
         {
             Width = 680, VerticalAlignment = VerticalAlignment.Top, Margin = new Thickness(0, 90, 0, 0),
             Background = Ui.Brush("Panel"), BorderBrush = Ui.Brush("Glow"), BorderThickness = new Thickness(1), CornerRadius = new CornerRadius(16),
-            Child = Ui.Stack(0, box, results), BoxShadow = BoxShadows.Parse("0 0 40 0 #4039C6FF"),
+            Child = Ui.Stack(0, box, results), BoxShadow = new BoxShadows(new BoxShadow { Blur = 40, Color = Look.Parse("#4039C6FF") }),
         };
         Child = panel;
         PointerPressed += (_, e) => { if (e.Source == this) Close(); };
@@ -89,6 +89,7 @@ public sealed class SearchOverlay : Border
 
     static List<SearchHit> Build()
     {
+        if (Look.Totk) return TotkViews.TotkScreens.SearchIndex();
         var d = App.Data;
         var list = new List<SearchHit>();
         void Add(string kind, string name, string sub, string view, object? arg) => list.Add(new SearchHit(kind, name, sub, view, arg, Ui.Norm(name)));

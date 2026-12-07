@@ -2,10 +2,12 @@
 
 **Slate Companion** is a companion app for *The Legend of Zelda: Breath of the Wild* on Windows and Linux, styled after the Sheikah Slate. It reads your save while you play and ticks off shrines, Korok seeds, towers, memories and quests by itself, shows the in-game map with Link's live position from [Savage Wind Recomp](https://github.com/Revivedx/SavageWindRecomp), and puts a walkthrough, every quest, a cooking simulator, the Hyrule Compendium, armor upgrades, your inventory and your stats in one place, and manages your save files. It can also start Savage Wind for you, with [Clear Skies](https://github.com/devall96/ClearSkies) if you use it. Everything it shows from the game comes from **your own copy**, built once from your Savage Wind folder.
 
+**Now also for *Tears of the Kingdom*** (the TOTK PC port), in its own Purah Pad look: a switch at the top of the window moves between the two games, and each keeps its own map, checklists, saves and settings. [What works for TOTK](#tears-of-the-kingdom).
+
 **[⬇ Download Slate Companion](https://devall96.github.io/SlateCompanion/)** · [All releases](https://github.com/devall96/SlateCompanion/releases) · [Install it](#how-to-install) · [What it does](#what-it-does) · [Play](#play-savage-wind-optional) · [Live position](#links-position-live-from-savage-wind)
 
 > [!CAUTION]
-> **No game files are included, and none ever will be**: not in the code, the releases, the issues or the wiki. Slate Companion is made to be used with your own, legally obtained copy of Breath of the Wild: the game files in your Savage Wind folder, dumped from your own Switch. On first start it asks for that folder and builds the map, icons, pictures and in-game text from it, on your PC. Please don't post game files, dumps, keys or the built files here.
+> **No game files are included, and none ever will be**: not in the code, the releases, the issues or the wiki. Slate Companion is made to be used with your own, legally obtained copy of Breath of the Wild: the game files in your Savage Wind folder, dumped from your own Switch. On first start it asks for that folder and builds the map, icons, pictures and in-game text from it, on your PC. Please don't post game files, dumps, keys or the built files here. The same goes for Tears of the Kingdom: its map and text are built from the romfs in your own TOTK PC install.
 
 > [!IMPORTANT]
 > **Made with AI.** Every line of code in Slate Companion, every test, the art and this page were written or made by Claude, Anthropic's AI, through Claude Code. A human, [devall96](https://github.com/devall96), came up with the idea, directs it and tests every build, but no human reviews the code line by line. [Who did what](#who-did-what) has the details. If you don't want to run code written that way, don't run this. As with anything on the internet, you run it at your own risk.
@@ -75,6 +77,21 @@ The Play screen starts Savage Wind for you. You choose on the first start, and c
 - It does nothing until something changes: a save written, Link moving, you clicking. **Minimize it, or click over to the game, and it goes fully to sleep**: no timers, no drawing, until you come back. (The map's live position can keep moving in the background for a second screen: Settings.)
 - The game files are read once, when it builds; while you play it only shows what was built.
 
+## Tears of the Kingdom
+
+On first start, pick **Breath of the Wild**, **Tears of the Kingdom** or both; you can add the other later in Settings. For TOTK it asks for the TOTK PC port's install folder (the one with `totk-install.json` and `romfs`, usually found by itself) and builds, in about a minute:
+
+- **The map** in three layers, **Sky, Surface and Depths**, with every shrine, lightroot, Skyview tower, Korok, cave and well, your own pins, and the spot of your last save.
+- **Checklists ticked from your save**: 152 shrines, 120 lightroots, 15 towers, 1000 Korok seeds (800 found, 100 reunited), caves, wells, main quests, side adventures, side and shrine quests, and the Hyrule Compendium. Quests show the step your save is on.
+- **Inventory** (read from your save), **Armor & upgrades** with the Great Fairy costs against what you own, **Cooking** recipes, the **Compendium** with pictures, the game's **Tips**, search (Ctrl K), and the Zelda Dungeon TOTK guide.
+- **Play**: starts TOTK, with Clear Skies if you use it. **Save files**: your slots with their pictures and places, back up, and restore (from the app's backups or the game's own `save-backup`; the slot as it was is backed up first, and nothing is written while the game runs).
+
+**Not there for TOTK (yet):**
+- **Link's live position**: the TOTK PC port has no companion socket, so the map shows where you last saved.
+- **Changing equipment, Link in 3D, the cooking simulator** and save conversion are Breath of the Wild only. The TOTK inventory is read-only.
+- **Play time** is shown only for saves inside the install's own profile folder.
+- Bubbul gems, schematics and Autobuild aren't tracked, and about 19 quests have no state the save shows (tick those by hand).
+
 ## How to install
 
 **Windows:** download **[SlateCompanion-win-Setup.exe](https://github.com/devall96/SlateCompanion/releases/latest/download/SlateCompanion-win-Setup.exe)** and run it. It installs for your user only (no admin), adds a Start menu entry, and checks for its own updates when it opens (one small request; you can turn that off in **Saves & settings → Updates**).
@@ -116,7 +133,7 @@ Using another port: start Savage Wind with the launch option `SAVAGEWIND_COMPANI
 dotnet run --project src/SlateCompanion
 ```
 
-`build-release.ps1` makes the Windows installer with [Velopack](https://velopack.io); the Linux AppImage is built by `.github/workflows/linux.yml`. `--screenshots <folder>` saves a picture of every screen, and `--build-map <romfs>` builds from game files without the window; `--convert-save <save> <out> <Bootup.pack> switch|wiiu` converts a save, and `--sw-list` lists the copies of Savage Wind it finds.
+`build-release.ps1` makes the Windows installer with [Velopack](https://velopack.io); the Linux AppImage is built by `.github/workflows/linux.yml`. `--screenshots <folder>` saves a picture of every screen, and `--build-map <romfs>` builds from game files without the window; `--convert-save <save> <out> <Bootup.pack> switch|wiiu` converts a save, and `--sw-list` lists the copies of Savage Wind it finds. For TOTK, `--totk-build <install> <out folder>` builds without the window and `--totk-selftest [<built folder> <profile folder>]` checks the save reader (without arguments it needs no game files); `--totk` / `--botw` start in that game.
 
 ## Who did what
 

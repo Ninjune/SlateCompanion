@@ -58,7 +58,14 @@ public abstract class ViewBase : UserControl
 
 public sealed class MainWindow : Window
 {
-    static readonly (string id, string label)[] Nav =
+    static (string id, string label)[] Nav => Look.Totk ? TotkNav : BotwNav;
+    static readonly (string id, string label)[] TotkNav =
+    [
+        ("home", "Adventure log"), ("launch", "Play Tears of the Kingdom"), ("map", "Map"), ("quests", "Quests & adventure log"), ("shrines", "Shrines & lightroots"),
+        ("koroks", "Korok seeds"), ("inventory", "Inventory"), ("cooking", "Cooking"), ("compendium", "Hyrule Compendium"), ("armor", "Armor & upgrades"),
+        ("saves", "Save files"), ("guides", "Guides & tips"), ("zeldadungeon", "Zelda Dungeon"),
+    ];
+    static readonly (string id, string label)[] BotwNav =
     [
         ("home", "Adventure log"), ("launch", "Play Savage Wind"), ("map", "Map"), ("quests", "Quests & walkthrough"), ("shrines", "Shrines"),
         ("koroks", "Korok seeds"), ("inventory", "Inventory"), ("cooking", "Cooking"), ("compendium", "Hyrule Compendium"), ("armor", "Armor & upgrades"),
@@ -74,7 +81,7 @@ public sealed class MainWindow : Window
     readonly TextBlock toastText = new();
     readonly SearchOverlay search;
     readonly SetupOverlay setup;
-    readonly Border updateBar = new() { IsVisible = false, Background = new SolidColorBrush(Color.Parse("#2639C6FF")), BorderBrush = Ui.Brush("LineHi"), BorderThickness = new Thickness(0, 0, 0, 1), Padding = new Thickness(18, 8) };
+    readonly Border updateBar = new() { IsVisible = false, Background = new SolidColorBrush(Look.Parse("#2639C6FF")), BorderBrush = Ui.Brush("LineHi"), BorderThickness = new Thickness(0, 0, 0, 1), Padding = new Thickness(18, 8) };
     ViewBase? current;
     string currentId = "home";
     DispatcherTimer? toastTimer;
@@ -100,21 +107,23 @@ public sealed class MainWindow : Window
         var railBorder = new Border
         {
             Width = 76, Child = railGrid, BorderBrush = Ui.Brush("Line"), BorderThickness = new Thickness(0, 0, 1, 0),
-            Background = new LinearGradientBrush { StartPoint = new RelativePoint(0, 0, RelativeUnit.Relative), EndPoint = new RelativePoint(0, 1, RelativeUnit.Relative), GradientStops = { new(Color.Parse("#F20B1A21"), 0), new(Color.Parse("#F2071116"), 1) } },
+            Background = new LinearGradientBrush { StartPoint = new RelativePoint(0, 0, RelativeUnit.Relative), EndPoint = new RelativePoint(0, 1, RelativeUnit.Relative), GradientStops = { new(Look.Parse("#F20B1A21"), 0), new(Look.Parse("#F2071116"), 1) } },
         };
 
         // top bar
-        var brand = Ui.Row(12, Ui.Eye(40), Ui.Stack(0, Ui.Text("SLATE COMPANION", "h3", 14), Ui.Text("Unofficial companion for Breath of the Wild", "faint", 11)));
+        var brand = Ui.Row(12, Ui.Eye(40), Ui.Stack(0, Ui.Text(Look.Totk ? "SLATE COMPANION · PURAH PAD" : "SLATE COMPANION", "h3", 14), Ui.Text("Unofficial companion for " + Look.GameName(Look.Game), "faint", 11)));
         ((TextBlock)((StackPanel)brand.Children[1]).Children[0]).LetterSpacing = 3;
+        var gameSwitch = GameSwitch();
         var searchBtn = new Button { Content = Ui.Row(8, Ui.Glyph("search", 15), Ui.Text("Search", "muted"), Ui.Tag("Ctrl K")), CornerRadius = new CornerRadius(17), Padding = new Thickness(12, 5) };
         searchBtn.Click += (_, _) => search!.Open();
         var pill = new Button { Content = Ui.Row(8, syncDot, syncText), CornerRadius = new CornerRadius(17), Padding = new Thickness(12, 6), MaxWidth = 520 };
         pill.Click += (_, _) => Go("settings");
-        var top = new Grid { ColumnDefinitions = new ColumnDefinitions("*,Auto,Auto"), Margin = new Thickness(18, 10) };
+        var top = new Grid { ColumnDefinitions = new ColumnDefinitions("*,Auto,Auto,Auto"), Margin = new Thickness(18, 10) };
         top.Children.Add(brand);
-        Grid.SetColumn(searchBtn, 1); searchBtn.Margin = new Thickness(0, 0, 12, 0); top.Children.Add(searchBtn);
-        Grid.SetColumn(pill, 2); top.Children.Add(pill);
-        var topBorder = new Border { Child = top, BorderBrush = Ui.Brush("Line"), BorderThickness = new Thickness(0, 0, 0, 1), Background = new SolidColorBrush(Color.Parse("#CC0B1A21")) };
+        Grid.SetColumn(gameSwitch, 1); gameSwitch.Margin = new Thickness(0, 0, 16, 0); top.Children.Add(gameSwitch);
+        Grid.SetColumn(searchBtn, 2); searchBtn.Margin = new Thickness(0, 0, 12, 0); top.Children.Add(searchBtn);
+        Grid.SetColumn(pill, 3); top.Children.Add(pill);
+        var topBorder = new Border { Child = top, BorderBrush = Ui.Brush("Line"), BorderThickness = new Thickness(0, 0, 0, 1), Background = new SolidColorBrush(Look.Parse("#CC0B1A21")) };
 
         var screen = new Grid { RowDefinitions = new RowDefinitions("Auto,Auto,*") };
         screen.Children.Add(topBorder);
@@ -173,14 +182,15 @@ public sealed class MainWindow : Window
         Deactivated += (_, _) => { if (!(currentId == "map" && App.Progress.Settings.LiveInBackground)) Pause(); };
         Activated += (_, _) => Resume();
 
-        App.Progress.Changed += () => { if (!paused) RenderPill(); };
+        App.Progress.Changed += OnProgress;
+        App.Totk.Changed += OnProgress;
         pillTimer.Tick += (_, _) => { if (!paused) RenderPill(); };
         pillTimer.Start();
         RenderPill();
-        ShowLauncher(App.Progress.Settings.UseLauncher);
+        ShowLauncher(Look.Totk || App.Progress.Settings.UseLauncher);
 
-        var start = ArgView() ?? App.Progress.Settings.LastView;
-        Opened += (_, _) => Go((Nav.Any(n => n.id == start) || start == "settings") && !(start == "launch" && !App.Progress.Settings.UseLauncher) ? start : "home");
+        var start = ArgView() ?? (Look.Totk ? App.Totk.Settings.LastView : App.Progress.Settings.LastView);
+        Opened += (_, _) => Go((Nav.Any(n => n.id == start) || start == "settings") && !(start == "launch" && !Look.Totk && !App.Progress.Settings.UseLauncher) ? start : "home");
         Opened += async (_, _) => await CheckForUpdate();
         if (Environment.GetEnvironmentVariable("SLATE_TRACE") == "1")
         {
@@ -211,9 +221,9 @@ public sealed class MainWindow : Window
             return;
         }
         // each screen with something picked, so the details (and any game pictures) show
-        var bear = App.Data.Compendium.FirstOrDefault(c => c.Name.Contains("bear"))?.Id;
+        var bear = Look.Totk ? null : App.Data.Compendium.FirstOrDefault(c => c.Name.Contains("bear"))?.Id;
         // T06 is the race Korok with the longest route, so its gold line shows clearly in map.png.
-        var samples = new Dictionary<string, object?>
+        var samples = Look.Totk ? UI.TotkViews.TotkScreens.Samples() : new Dictionary<string, object?>
         {
             ["map"] = Program.Demo ? "T06" : "Memory_Demo126_0",["quests"] = ("walkthrough", "vah-medoh"), ["shrines"] = App.Data.Markers.First(m => m.Type == "shrine").Id,
             ["cooking"] = ("ingredient", "Item_Fruit_A"), ["compendium"] = bear, ["armor"] = App.Data.Armor.Armor.FirstOrDefault(a => a.Name.Contains("Hylian Hood"))?.Id,
@@ -333,7 +343,7 @@ public sealed class MainWindow : Window
         current?.Hide(leaving: true);
         if (!views.TryGetValue(id, out var v))
         {
-            v = id switch
+            v = Look.Totk ? UI.TotkViews.TotkScreens.Make(id) : id switch
             {
                 "map" => new MapScreen(),
                 "launch" => new LaunchView(),
@@ -357,11 +367,61 @@ public sealed class MainWindow : Window
         currentId = id;
         host.Content = v;
         v.Show(arg, paused);
-        if (App.Progress.Settings.LastView != id) App.Progress.SaveSettings(s => s.LastView = id);
+        if (Look.Totk) { if (App.Totk.Settings.LastView != id) App.Totk.SaveSettings(s => s.LastView = id); }
+        else if (App.Progress.Settings.LastView != id) App.Progress.SaveSettings(s => s.LastView = id);
+    }
+
+    void OnProgress() { if (!paused) RenderPill(); }
+
+    /// <summary>The window is being replaced (the other game was picked): it stops listening and lets its screen go.</summary>
+    public void Detach()
+    {
+        App.Progress.Changed -= OnProgress;
+        App.Totk.Changed -= OnProgress;
+        pillTimer.Stop();
+        current?.Hide(leaving: true);
+        current = null;
+        detached = true;
+    }
+    bool detached;
+
+    /// <summary>The game switch of the top bar: Breath of the Wild (Savage Wind) or Tears of the Kingdom (TOTK PC).</summary>
+    Control GameSwitch()
+    {
+        var row = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 0, VerticalAlignment = VerticalAlignment.Center };
+        foreach (var g in new[] { "botw", "totk" })
+        {
+            bool on = g == Look.Game, set = App.Games.Contains(g);
+            var b = new Button { Content = Ui.Text(Look.ShortName(g), "small"), Padding = new Thickness(14, 5), CornerRadius = g == "botw" ? new CornerRadius(15, 0, 0, 15) : new CornerRadius(0, 15, 15, 0) };
+            b.Classes.Add("chip");
+            b.Classes.Set("on", on);
+            b.BorderThickness = new Thickness(1);
+            ToolTip.SetTip(b, Look.GameName(g) + (g == "totk" ? " (TOTK PC)" : " (Savage Wind)") + (set ? "" : " — not set up yet: opens its setup"));
+            b.Click += (_, _) =>
+            {
+                if (on) return;
+                if (!set) App.Progress.SaveSettings(s => s.Games = [.. App.Games.Append(g).Distinct()]);
+                App.SwitchGame(g);
+            };
+            row.Children.Add(b);
+        }
+        return row;
     }
 
     void RenderPill()
     {
+        if (detached) return;
+        if (Look.Totk)
+        {
+            var t = App.Totk;
+            if (t.Error != null) { syncText.Text = "Save unreadable: " + t.Error; syncDot.Fill = Ui.Brush("Orange"); return; }
+            if (!t.Linked) { syncText.Text = t.Settings.InstallFolder == null ? "No game linked — set it up" : "No save found yet"; syncDot.Fill = Ui.Brush("Faint"); return; }
+            syncDot.Fill = Ui.Brush("Glow");
+            syncText.Text = $"TOTK · {t.Slot?.Name.Replace("slot_", "slot ")} · saved {Ui.Ago(t.Modified)}";
+            if (lastStamp != null && lastStamp != t.Modified) Toast("Save updated — progress refreshed");
+            lastStamp = t.Modified;
+            return;
+        }
         var p = App.Progress;
         if (p.Error != null) { syncText.Text = "Save unreadable: " + p.Error; syncDot.Fill = Ui.Brush("Orange"); return; }
         if (!p.Linked) { syncText.Text = "No save linked — add one"; syncDot.Fill = Ui.Brush("Faint"); return; }
@@ -429,15 +489,16 @@ public sealed class HexBackground : Control
     {
         Renders++;
         var b = Bounds;
-        ctx.FillRectangle(new SolidColorBrush(Color.Parse("#071116")), new Rect(b.Size));
+        if (Look.Totk) { Zonai(ctx, b); return; }
+        ctx.FillRectangle(new SolidColorBrush(Look.Parse("#071116")), new Rect(b.Size));
         var glow = new RadialGradientBrush
         {
             Center = new RelativePoint(0.5, -0.2, RelativeUnit.Relative), GradientOrigin = new RelativePoint(0.5, -0.2, RelativeUnit.Relative),
             RadiusX = new RelativeScalar(0.7, RelativeUnit.Relative), RadiusY = new RelativeScalar(0.7, RelativeUnit.Relative),
-            GradientStops = { new(Color.Parse("#1F39C6FF"), 0), new(Color.Parse("#0039C6FF"), 1) },
+            GradientStops = { new(Look.Parse("#1F39C6FF"), 0), new(Look.Parse("#0039C6FF"), 1) },
         };
         ctx.FillRectangle(glow, new Rect(b.Size));
-        var pen = new Pen(new SolidColorBrush(Color.Parse("#0D39C6FF")), 1);
+        var pen = new Pen(new SolidColorBrush(Look.Parse("#0D39C6FF")), 1);
         const double w = 56, h = 98;
         for (double y = -h; y < b.Height + h; y += h)
             for (double x = 0; x < b.Width + w; x += w)
@@ -451,6 +512,43 @@ public sealed class HexBackground : Control
                     c.BeginFigure(new Point(x + 28, y + 64), false); c.LineTo(new Point(x + 28, y + 98));
                 }
                 ctx.DrawGeometry(null, pen, g);
+            }
+    }
+
+    /// <summary>
+    /// Tears of the Kingdom: dark carved stone with a faint teal glow from above and rings of an original Zonai-like
+    /// motif (concentric circles, spokes and small squares), not taken from the game.
+    /// </summary>
+    static void Zonai(DrawingContext ctx, Rect b)
+    {
+        ctx.FillRectangle(new LinearGradientBrush
+        {
+            StartPoint = new RelativePoint(0, 0, RelativeUnit.Relative), EndPoint = new RelativePoint(0, 1, RelativeUnit.Relative),
+            GradientStops = { new(Color.Parse("#121510"), 0), new(Color.Parse("#0B0D0A"), 1) },
+        }, new Rect(b.Size));
+        var glow = new RadialGradientBrush
+        {
+            Center = new RelativePoint(0.5, -0.25, RelativeUnit.Relative), GradientOrigin = new RelativePoint(0.5, -0.25, RelativeUnit.Relative),
+            RadiusX = new RelativeScalar(0.75, RelativeUnit.Relative), RadiusY = new RelativeScalar(0.75, RelativeUnit.Relative),
+            GradientStops = { new(Color.Parse("#2236E0B0"), 0), new(Color.Parse("#0036E0B0"), 1) },
+        };
+        ctx.FillRectangle(glow, new Rect(b.Size));
+        var line = new Pen(new SolidColorBrush(Color.Parse("#0E36E0B0")), 1);
+        var gold = new Pen(new SolidColorBrush(Color.Parse("#12E0B040")), 1);
+        const double step = 150;
+        for (double cy = 0; cy < b.Height + step; cy += step)
+            for (double cx = ((int)(cy / step) % 2) * step / 2; cx < b.Width + step; cx += step)
+            {
+                var c = new Point(cx, cy);
+                ctx.DrawEllipse(null, line, c, 46, 46);
+                ctx.DrawEllipse(null, line, c, 30, 30);
+                ctx.DrawEllipse(null, gold, c, 8, 8);
+                for (int k = 0; k < 8; k++)
+                {
+                    double a = k * Math.PI / 4;
+                    ctx.DrawLine(line, new Point(cx + Math.Cos(a) * 30, cy + Math.Sin(a) * 30), new Point(cx + Math.Cos(a) * 46, cy + Math.Sin(a) * 46));
+                }
+                ctx.DrawRectangle(null, gold, new Rect(cx + step / 2 - 4, cy - 4, 8, 8));
             }
     }
 }

@@ -10,6 +10,7 @@ Slate Companion's own code is under the [MIT license](LICENSE). It uses the libr
 | [SkiaSharp](https://github.com/mono/SkiaSharp) and HarfBuzzSharp | MIT | drawing, image decoding and encoding |
 | [Velopack](https://github.com/velopack/velopack) | MIT | the installer and updates |
 | [Avalonia.Controls.WebView](https://github.com/AvaloniaUI/Avalonia.Controls.WebView) | MIT | the Zelda Dungeon tab (it uses the system's own web engine: Edge WebView2 on Windows, WebKitGTK on Linux) |
+| [ZstdSharp](https://github.com/oleg-st/ZstdSharp) | MIT | reading Tears of the Kingdom's compressed game files |
 | .NET runtime | MIT | everything |
 
 ## Data (shipped in `src/SlateCompanion/Data`)
@@ -31,4 +32,4 @@ Only facts are taken: names, coordinates, flag names and numbers. All guide and 
 
 ## Game content
 
-None is included. The in-game map, icons, item pictures, compendium photos, album photos and in-game text are built on the player's own PC from their own, legally obtained copy of the game. *The Legend of Zelda: Breath of the Wild* and all of its content are © Nintendo.
+None is included. The in-game map, icons, item pictures, compendium photos, album photos and in-game text are built on the player's own PC from their own, legally obtained copy of the game. *The Legend of Zelda: Breath of the Wild*, *The Legend of Zelda: Tears of the Kingdom* and all of their content are © Nintendo. The Tears of the Kingdom textures are decoded by the app's own ASTC decoder (`Core/Totk/Astc.cs`), written for it.
