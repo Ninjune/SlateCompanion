@@ -208,12 +208,22 @@ public sealed class MainWindow : Window
     }
 
     /// <summary>
-    /// --play-check: works the Play screen of the game in use through its own controls (Clear Skies on and off, a look,
+    /// --play-check [&lt;folder&gt;]: works the Play screen of the game in use through its own controls (Clear Skies on and off, a look,
     /// taking the copy off the list and back), prints what each showed and quits. Settings are put back afterwards.
     /// For a test data folder (SLATECOMPANION_DATA) only.
     /// </summary>
     async Task PlayCheck()
     {
+        int ai = Array.IndexOf(Program.Args, "--play-check");
+        var shots = ai + 1 < Program.Args.Length && !Program.Args[ai + 1].StartsWith("--", StringComparison.Ordinal) ? Program.Args[ai + 1] : null;
+        if (shots != null) Directory.CreateDirectory(shots);
+        void Shot(string name)
+        {
+            if (shots == null) return;
+            using var rtb = new Avalonia.Media.Imaging.RenderTargetBitmap(new PixelSize((int)Bounds.Width, (int)Bounds.Height));
+            rtb.Render(this);
+            rtb.Save(Path.Combine(shots, (Look.Totk ? "totk-" : "botw-") + name + ".png"));
+        }
         await Task.Delay(2500);
         setup.IsVisible = false;
         bool totk = Look.Totk;
@@ -227,6 +237,7 @@ public sealed class MainWindow : Window
 
         (bool cs, string? preset) before = totk ? (UI.TotkViews.Tk.P.Settings.UseClearSkies, UI.TotkViews.Tk.P.Settings.ClearSkiesPreset) : (App.Progress.Settings.UseClearSkies, App.Progress.Settings.ClearSkiesPreset);
         await Reopen();
+        Shot("play");
         Report("title shows " + (totk ? "TEARS OF THE KINGDOM" : "SAVAGE WIND"), Shows(totk ? "TEARS OF THE KINGDOM" : "SAVAGE WIND"));
         Report("Play button", Btn("Play") != null);
         Report("copies list", Shows(totk ? "YOUR COPIES OF TEARS OF THE KINGDOM" : "YOUR COPIES OF SAVAGE WIND"));
@@ -241,6 +252,7 @@ public sealed class MainWindow : Window
         {
             sw.IsChecked = true; await Task.Delay(300);
             Report("Clear Skies on shows the tag", Shows("With Clear Skies"));
+            Shot("play-clearskies");
             sw.IsChecked = false; await Task.Delay(300);
             Report("Clear Skies off hides it", !Shows("With Clear Skies"));
         }
@@ -255,8 +267,18 @@ public sealed class MainWindow : Window
         }
         // off the list and back
         string? chosen = totk ? UI.TotkViews.Tk.P.Settings.InstallFolder : App.Progress.Settings.GameProgram;
-        Press("Remove from list"); await Task.Delay(600);
-        Report("removed: no copy marked", !Shows("Play starts this one"));
+        // the row of the copy Play starts: its path, and its own Remove button (other copies may be listed above it)
+        static bool IsRemove(Button x) => x.Content as string == "Remove from list" || x.GetVisualDescendants().OfType<TextBlock>().Any(t => t.Text == "Remove from list");
+        var row = All().OfType<TextBlock>().FirstOrDefault(t => t.Text == "Play starts this one")?.GetVisualAncestors().OfType<Border>()
+            .FirstOrDefault(r => r.GetVisualDescendants().OfType<Button>().Any(IsRemove));
+        var shown = row?.GetVisualDescendants().OfType<TextBlock>().FirstOrDefault(t => t.Classes.Contains("mono"))?.Text;
+        Report("the copy in use is listed with its folder", shown != null);
+        var remove = row?.GetVisualDescendants().OfType<Button>().FirstOrDefault(IsRemove);
+        Report("its Remove from list button", remove != null);
+        remove?.RaiseEvent(new Avalonia.Interactivity.RoutedEventArgs(Button.ClickEvent));
+        await Task.Delay(600);
+        // (another copy found on the computer may then be the one Play starts)
+        Report("removed: off the list", shown != null && !Shows(shown));
         if (totk) UI.TotkViews.Tk.P.SaveSettings(x => { x.HiddenInstalls.Clear(); x.InstallFolder = chosen; });
         else App.Progress.SaveSettings(x => { x.HiddenInstalls.Clear(); x.GameProgram = chosen; });
         await Reopen();

@@ -1,4 +1,4 @@
-# Builds for Windows, runs the TOTK self-test, opens the Zelda Dungeon tab in the built-in Chromium, and starts the
+# Builds for Windows, runs the TOTK and cooking self-tests, works both Play screens, opens the Zelda Dungeon tab in the built-in Chromium, and starts the
 # app once in each game's look (screenshots as artifacts).
 # No game files on the runner: both games show their first-start screens.
 name: Windows check
@@ -32,6 +32,20 @@ jobs:
           $p = Start-Process publish\SlateCompanion.exe -ArgumentList '--totk-selftest' -NoNewWindow -Wait -PassThru -RedirectStandardOutput selftest.txt
           Get-Content selftest.txt
           if ($p.ExitCode -ne 0) { exit 1 }
+
+      - name: Cooking self-test
+        shell: pwsh
+        run: |
+          $p = Start-Process publish\SlateCompanion.exe -ArgumentList '--cooking-selftest' -NoNewWindow -Wait -PassThru -RedirectStandardOutput cooking.txt
+          Get-Content cooking.txt
+          if ($p.ExitCode -ne 0) { exit 1 }
+
+      # (before the launcher step below: its pretend installs would be listed on the Play screens too)
+      - name: Play screens of both games, with Clear Skies
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: .github/scripts/play-check.ps1 -Exe "$PWD\publish\SlateCompanion.exe" -Shots "$PWD\play-shots"
 
       - name: Finds games installed by Recomp Launcher and Quiver Launcher
         shell: pwsh
@@ -90,7 +104,10 @@ jobs:
             Stop-Process -Id $p.Id -Force
           }
 
-      - uses: actions/upload-artifact@v4
+      - if: always()
+        uses: actions/upload-artifact@v4
         with:
           name: screenshots-windows
-          path: screenshot-*.png
+          path: |
+            screenshot-*.png
+            play-shots/*.png

@@ -1,0 +1,153 @@
+# Tests a published Windows release the way players get it: the Setup from the GitHub release installed silently, the
+# installed copy's self-tests, Play screens, built-in Chromium and first start, and an update from an older release
+# with the release's own package (as the in-app updater applies it). No game files on the runner.
+name: Windows release test
+
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: "Release to test (e.g. 1.0.0)"
+        required: true
+      from:
+        description: "Older release to update from"
+        default: "0.6.2"
+
+permissions:
+  contents: read
+
+jobs:
+  install:
+    runs-on: windows-latest
+    env:
+      GH_TOKEN: ${{ github.token }}
+      V: ${{ inputs.version }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install with the Setup, silently
+        shell: pwsh
+        run: |
+          gh release download "v$env:V" -R "${{ github.repository }}" -p SlateCompanion-win-Setup.exe -D setup
+          $p = Start-Process setup\SlateCompanion-win-Setup.exe -ArgumentList '--silent' -Wait -PassThru
+          "setup exit code $($p.ExitCode)"
+          $exe = "$env:LOCALAPPDATA\SlateCompanion\current\SlateCompanion.exe"
+          if (-not (Test-Path $exe)) { Get-ChildItem "$env:LOCALAPPDATA\SlateCompanion" -Recurse -Depth 1 -ErrorAction SilentlyContinue | Select-Object -Expand FullName; Write-Error "not installed"; exit 1 }
+          $v = (Get-Item $exe).VersionInfo.ProductVersion
+          "installed: $v"
+          if (-not $v.StartsWith($env:V)) { Write-Error "installed $v, expected $env:V"; exit 1 }
+          $links = Get-ChildItem "$env:APPDATA\Microsoft\Windows\Start Menu\Programs", "$env:USERPROFILE\Desktop" -Filter *.lnk -Recurse -ErrorAction SilentlyContinue | Select-Object -Expand FullName
+          "shortcuts:"; $links
+          if (-not ($links | Where-Object { $_ -like '*Start Menu*Slate Companion*' })) { Write-Error "no Start menu entry"; exit 1 }
+          "EXE=$exe" >> $env:GITHUB_ENV
+
+      - name: Self-tests (TOTK save reader, cooking)
+        shell: pwsh
+        run: |
+          $env:SLATECOMPANION_DATA = "$PWD\selftest"
+          foreach ($t in '--totk-selftest', '--cooking-selftest') {
+            $p = Start-Process $env:EXE -ArgumentList $t -NoNewWindow -Wait -PassThru -RedirectStandardOutput "$($t.Trim('-')).txt"
+            "== $t"; Get-Content "$($t.Trim('-')).txt" | Select-Object -Last 3
+            if ($p.ExitCode -ne 0) { exit 1 }
+          }
+
+      - name: Play screens of both games, with Clear Skies
+        shell: pwsh
+        run: .github/scripts/play-check.ps1 -Exe $env:EXE
+
+      - name: Zelda Dungeon tab in the installed Chromium
+        shell: pwsh
+        run: |
+          $env:SLATECOMPANION_DATA = "$PWD\web"; $env:SLATE_ZD_UNLOAD_SECONDS = '3'; $env:SLATE_WEB_WAIT = '20'
+          Start-Process $env:EXE -ArgumentList '--botw', '--web-check', "`"$PWD\web-shots`"" -Wait -RedirectStandardOutput web.txt
+          $out = Get-Content web.txt -Raw
+          $out
+          if (-not $out.Contains('chromium present, page opened 1, closed 1') -or -not $out.Contains('web-check: back works')) { exit 1 }
+          Copy-Item web-shots\zeldadungeon.png screenshot-zeldadungeon.png
+
+      - name: First start in each game's look
+        shell: pwsh
+        run: |
+          Add-Type -AssemblyName System.Windows.Forms, System.Drawing
+          foreach ($g in 'botw', 'totk') {
+            $env:SLATECOMPANION_DATA = "$PWD\profile-$g"
+            $p = Start-Process $env:EXE -ArgumentList "--$g" -PassThru
+            Start-Sleep -Seconds 15
+            if ($p.HasExited) { Write-Error "exited early ($($p.ExitCode))"; exit 1 }
+            $b = [System.Windows.Forms.Screen]::PrimaryScreen.Bounds
+            $bmp = New-Object System.Drawing.Bitmap $b.Width, $b.Height
+            [System.Drawing.Graphics]::FromImage($bmp).CopyFromScreen($b.Location, [System.Drawing.Point]::Empty, $b.Size)
+            $bmp.Save("$PWD\screenshot-$g.png")
+            Stop-Process -Id $p.Id -Force
+          }
+
+      - name: Uninstall
+        shell: pwsh
+        run: |
+          Get-Process SlateCompanion -ErrorAction SilentlyContinue | Stop-Process -Force
+          $p = Start-Process "$env:LOCALAPPDATA\SlateCompanion\Update.exe" -ArgumentList '--uninstall', '--silent' -Wait -PassThru
+          "uninstall exit code $($p.ExitCode)"
+          Start-Sleep -Seconds 3
+          if (Test-Path "$env:LOCALAPPDATA\SlateCompanion\current\SlateCompanion.exe") { Write-Error "still installed"; exit 1 }
+          "removed"
+
+      - if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: release-install-windows
+          path: screenshot-*.png
+
+  update:
+    runs-on: windows-latest
+    env:
+      GH_TOKEN: ${{ github.token }}
+      V: ${{ inputs.version }}
+      FROM: ${{ inputs.from }}
+    steps:
+      - name: Install the older release
+        shell: pwsh
+        run: |
+          gh release download "v$env:FROM" -R "${{ github.repository }}" -p SlateCompanion-win-Setup.exe -D old
+          Start-Process old\SlateCompanion-win-Setup.exe -ArgumentList '--silent' -Wait
+          $exe = "$env:LOCALAPPDATA\SlateCompanion\current\SlateCompanion.exe"
+          $v = (Get-Item $exe).VersionInfo.ProductVersion
+          "installed: $v"
+          if (-not $v.StartsWith($env:FROM)) { Write-Error "expected $env:FROM"; exit 1 }
+          # the player's own data (ticks, settings) lives apart from the install and must outlive the update
+          New-Item -ItemType Directory -Force "$env:APPDATA\SlateCompanion" | Out-Null
+          Set-Content "$env:APPDATA\SlateCompanion\keep-me.txt" "made before the update"
+
+      - name: Update with the release's package
+        shell: pwsh
+        run: |
+          gh release download "v$env:V" -R "${{ github.repository }}" -p "SlateCompanion-$env:V-full.nupkg" -D pkg
+          $dir = "$env:LOCALAPPDATA\SlateCompanion"
+          New-Item -ItemType Directory -Force "$dir\packages" | Out-Null
+          Copy-Item "pkg\SlateCompanion-$env:V-full.nupkg" "$dir\packages\"
+          $p = Start-Process "$dir\Update.exe" -ArgumentList 'apply', '--norestart', '--package', "`"$dir\packages\SlateCompanion-$env:V-full.nupkg`"" -Wait -PassThru
+          "apply exit code $($p.ExitCode)"
+          Get-Content "$dir\velopack.log" -Tail 25 -ErrorAction SilentlyContinue
+          $v = (Get-Item "$dir\current\SlateCompanion.exe").VersionInfo.ProductVersion
+          "now: $v"
+          if (-not $v.StartsWith($env:V)) { Write-Error "still $v"; exit 1 }
+          if (-not (Test-Path "$env:APPDATA\SlateCompanion\keep-me.txt")) { Write-Error "the player's data folder was lost"; exit 1 }
+          "data kept"
+
+      - name: The updated copy starts
+        shell: pwsh
+        run: |
+          Add-Type -AssemblyName System.Windows.Forms, System.Drawing
+          $p = Start-Process "$env:LOCALAPPDATA\SlateCompanion\current\SlateCompanion.exe" -PassThru
+          Start-Sleep -Seconds 15
+          if ($p.HasExited) { Write-Error "exited early ($($p.ExitCode))"; exit 1 }
+          $b = [System.Windows.Forms.Screen]::PrimaryScreen.Bounds
+          $bmp = New-Object System.Drawing.Bitmap $b.Width, $b.Height
+          [System.Drawing.Graphics]::FromImage($bmp).CopyFromScreen($b.Location, [System.Drawing.Point]::Empty, $b.Size)
+          $bmp.Save("$PWD\screenshot-updated.png")
+          Stop-Process -Id $p.Id -Force
+
+      - if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: release-update-windows
+          path: screenshot-*.png
