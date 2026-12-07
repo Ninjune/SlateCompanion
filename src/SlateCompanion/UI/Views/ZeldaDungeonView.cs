@@ -1,6 +1,7 @@
 using System.Text.Json;
 using Avalonia;
 using Avalonia.Controls;
+using Avalonia.Input.Platform;
 using Avalonia.Layout;
 using Avalonia.Platform;
 using Avalonia.Threading;
@@ -114,6 +115,13 @@ public sealed class ZeldaDungeonView : ViewBase
 
     void Load()
     {
+        // Linux: without WebKitGTK the page would open blank (the web view can't tell; it reports nothing), so look first
+        if (OperatingSystem.IsLinux() && !WebKitGtkInstalled())
+        {
+            host.Child = Unavailable(null);
+            Log.Info("Zelda Dungeon: WebKitGTK isn't installed");
+            return;
+        }
         var w = new NativeWebView { Source = last, IsVisible = !covered };
         var info = TryInfo(w);
         if (info is { IsSupported: false } || info is { IsInstalled: false })
@@ -196,6 +204,36 @@ public sealed class ZeldaDungeonView : ViewBase
         Log.Info($"Zelda Dungeon: page closed ({why})");
     }
 
+    static bool? webKitGtk;
+
+    /// <summary>Linux: can WebKitGTK (the library the web view uses: 4.1, or the older 4.0) be loaded?</summary>
+    public static bool WebKitGtkInstalled()
+    {
+        if (webKitGtk is bool known) return known;
+        foreach (var lib in new[] { "libwebkit2gtk-4.1.so.0", "libwebkit2gtk-4.0.so.37" })
+            if (System.Runtime.InteropServices.NativeLibrary.TryLoad(lib, out var h))
+            {
+                System.Runtime.InteropServices.NativeLibrary.Free(h);
+                return (webKitGtk = true).Value;
+            }
+        return (webKitGtk = false).Value;
+    }
+
+    /// <summary>The command that installs WebKitGTK on this Linux (from /etc/os-release), or null.</summary>
+    static string? InstallCommand()
+    {
+        try
+        {
+            var os = File.ReadAllLines("/etc/os-release").Where(l => l.StartsWith("ID=") || l.StartsWith("ID_LIKE=")).SelectMany(l => l.Split('=', 2)[1].Trim('"').Split(' ')).ToHashSet();
+            if (os.Overlaps(["ubuntu", "debian", "linuxmint", "pop", "zorin", "elementary"])) return "sudo apt install libwebkit2gtk-4.1-0";
+            if (os.Overlaps(["fedora", "rhel", "centos", "nobara", "bazzite"])) return "sudo dnf install webkit2gtk4.1";
+            if (os.Overlaps(["arch", "manjaro", "endeavouros", "cachyos", "steamos"])) return "sudo pacman -S webkit2gtk-4.1";
+            if (os.Overlaps(["opensuse", "suse", "opensuse-tumbleweed"])) return "sudo zypper install libwebkit2gtk-4_1-0";
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException) { }
+        return null;
+    }
+
     static DetailedWebViewAdapterInfo? TryInfo(NativeWebView w)
     {
         try { return w.AdapterInfo is { } a ? WebViewAdapterInfo.GetAdapterInfo(a.Type) : null; }
@@ -207,9 +245,17 @@ public sealed class ZeldaDungeonView : ViewBase
         var why = OperatingSystem.IsLinux()
             ? "Pages show inside Slate Companion with WebKitGTK (on most systems the package is called webkit2gtk-4.1 or libwebkit2gtk-4.1). Install it and open this tab again, or read Zelda Dungeon in your browser."
             : "This computer has no web engine Slate Companion can use (on Windows it's Microsoft Edge WebView2). Install it and open this tab again, or read Zelda Dungeon in your browser.";
-        return Ui.Stack(10, Ui.Text("Zelda Dungeon can't be shown here", "h3"), new TextBlock { Text = why, TextWrapping = Avalonia.Media.TextWrapping.Wrap, MaxWidth = 560 },
-            reason is { Length: > 0 } ? Ui.Text(reason, "faint small") : new Control(),
-            Ui.Button("Open in your browser", () => ErrorWindow.OpenPath(last.ToString()), "primary small"));
+        var s = Ui.Stack(10, Ui.Text("Zelda Dungeon can't be shown here", "h3"), new TextBlock { Text = why, TextWrapping = Avalonia.Media.TextWrapping.Wrap, MaxWidth = 560, HorizontalAlignment = HorizontalAlignment.Left },
+            reason is { Length: > 0 } ? Ui.Text(reason, "faint small") : new Control());
+        if (OperatingSystem.IsLinux() && InstallCommand() is { } cmd)
+        {
+            var box = new TextBox { Text = cmd, IsReadOnly = true, FontFamily = new Avalonia.Media.FontFamily("monospace"), MaxWidth = 560, HorizontalAlignment = HorizontalAlignment.Left };
+            s.Children.Add(Ui.Stack(4, Ui.Text("To install it, run this in a terminal, then open this tab again:", "small"),
+                Ui.Row(8, box, Ui.Button("Copy", () => { _ = TopLevel.GetTopLevel(this)?.Clipboard?.SetTextAsync(cmd); }, "small ghost"))));
+        }
+        s.Children.Add(Ui.Row(8, Ui.Button("Open in your browser", () => ErrorWindow.OpenPath(last.ToString()), "primary small"),
+            Ui.Button("Check again", () => { webKitGtk = null; Load(); }, "small ghost")));
+        return s;
     }
 
     static bool IsZeldaDungeon(Uri u) => u.Host.Equals(Host, StringComparison.OrdinalIgnoreCase) || u.Host.EndsWith("." + Host, StringComparison.OrdinalIgnoreCase);

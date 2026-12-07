@@ -1,4 +1,5 @@
 using Avalonia;
+using Avalonia.VisualTree;
 using Avalonia.Controls;
 using Ellipse = Avalonia.Controls.Shapes.Ellipse;
 using Path = System.IO.Path;
@@ -228,7 +229,9 @@ public sealed class MainWindow : Window
             ["map"] = Program.Demo ? "T06" : "Memory_Demo126_0",["quests"] = ("walkthrough", "vah-medoh"), ["shrines"] = App.Data.Markers.First(m => m.Type == "shrine").Id,
             ["cooking"] = ("ingredient", "Item_Fruit_A"), ["compendium"] = bear, ["armor"] = App.Data.Armor.Armor.FirstOrDefault(a => a.Name.Contains("Hylian Hood"))?.Id,
         };
-        foreach (var id in Nav.Select(n => n.id).Where(id => id != "zeldadungeon").Append("settings"))  // (not a website)
+        // (not the website; only its "can't be shown here" note, drawn by the app, when Linux has no WebKitGTK)
+        bool zdNote = OperatingSystem.IsLinux() && !ZeldaDungeonView.WebKitGtkInstalled();
+        foreach (var id in Nav.Select(n => n.id).Where(id => id != "zeldadungeon" || zdNote).Append("settings"))
         {
             Go(id, samples.GetValueOrDefault(id));
             await Task.Delay(id == "map" ? 3500 : 900);
@@ -236,6 +239,18 @@ public sealed class MainWindow : Window
             using var rtb = new Avalonia.Media.Imaging.RenderTargetBitmap(size);
             rtb.Render(this);
             rtb.Save(Path.Combine(folder, id + ".png"));
+            if (id == "map" && this.GetVisualDescendants().OfType<MapCanvas>().FirstOrDefault() is { } mc)
+            {
+                // the map zoomed out and at a middle zoom too: how the icons read before zooming in
+                foreach (var (name, z) in new[] { ("map-zoom3", 3.0), ("map-zoom4", 4.5) })
+                {
+                    mc.ZoomBy(z - mc.Zoom);
+                    await Task.Delay(2500);
+                    using var zb = new Avalonia.Media.Imaging.RenderTargetBitmap(size);
+                    zb.Render(this);
+                    zb.Save(Path.Combine(folder, name + ".png"));
+                }
+            }
         }
         if (Environment.GetEnvironmentVariable("SLATE_TEST_ERROR") == "1")
         {

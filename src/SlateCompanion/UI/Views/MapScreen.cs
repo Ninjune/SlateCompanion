@@ -24,29 +24,27 @@ public sealed class MapScreen : ViewBase
         ("places", "Towns, stables & landmarks", "#C9D8DE", ["village", "stable", "castle", "lab", "landmark", "hestu"]),
         ("pins", "My pins", "#FFFFFF", []),
     ];
-    static readonly Dictionary<string, string> GameIcon = new()
+    static readonly Dictionary<string, string> GameIcon = new() { ["player"] = "Nt_MapPlayerIconNew_00" };
+    const string PinColor = "#FF5D5D";
+    // The app's own line icons (32x32 paths), drawn the same way on both games' maps.
+    static readonly Dictionary<string, string> Glyph = new()
     {
-        ["shrine"] = "Nt_MapDungeonNewL_03", ["shrine_dlc"] = "Sd_MapDungeonNewLDLC_03", ["tower"] = "Nt_MapTowerNewL_03",
-        ["korok"] = "Nt_MapIconKologL", ["castle"] = "Nt_MapCastleL_00", ["stable"] = "Nt_MapHatagoL_00", ["village"] = "Nt_MapCityIcon_00",
-        ["lab"] = "Nt_MapReserchCenterL_00", ["hestu"] = "Nt_StampIconLeafL_00", ["pin"] = "Nt_MapPinNewFL_00", ["player"] = "Nt_MapPlayerIconNew_00",
-    };
-    static readonly HashSet<string> Boxed = ["castle", "stable", "village", "lab"];
-    // Each Divine Beast's own icon (Nt_IconSinJuNewMapL_00..03: Rudania, Ruta, Medoh, Naboris).
-    static readonly Dictionary<string, string> BeastIcon = new()
-    {
-        ["RemainsFire"] = "Nt_IconSinJuNewMapL_00", ["RemainsWater"] = "Nt_IconSinJuNewMapL_01",
-        ["RemainsWind"] = "Nt_IconSinJuNewMapL_02", ["RemainsElectric"] = "Nt_IconSinJuNewMapL_03",
-    };
-    // The game has no map icon for these, so they get one of the app's line glyphs: a Sheikah Slate camera for the
-    // memory photos, a sparkle for the Great Fairy fountains.
-    static readonly Dictionary<string, string> DrawnIcon = new()
-    {
+        ["shrine"] = Ui.Glyphs["shrines"], ["shrine_dlc"] = Ui.Glyphs["shrines"],
+        ["tower"] = "M12 28l2-20h4l2 20z M10 8h12 M16 4v4 M9 28h14 M13.5 15h5",
+        ["korok"] = Ui.Glyphs["koroks"],
+        ["divine_beast"] = "M3 16Q16 3 29 16Q16 29 3 16z M11 16a5 5 0 1 0 10 0a5 5 0 1 0-10 0 M16 3v4 M16 25v4",
         ["memory"] = Ui.Glyphs["compendium"],
         ["great_fairy"] = "M16 4Q17.6 14.4 28 16Q17.6 17.6 16 28Q14.4 17.6 4 16Q14.4 14.4 16 4z M25 4v5M22.5 6.5h5M7 23v4M5 25h4",
+        ["village"] = "M16 4l10 7v17H6V11z M13 28v-8h6v8",
+        ["stable"] = "M4 27L16 6l12 21z M16 6v21 M11 27l5-8l5 8",
+        ["castle"] = "M6 28V11h4v4h4V8h4v7h4v-4h4v17z M14 28v-6h4v6",
+        ["lab"] = "M13 4h6 M14 4v9L7 27h18l-7-14V4 M10 21h12",
+        ["landmark"] = "M16 5l7 11l-7 11l-7-11z",
+        ["hestu"] = "M16 28C6 20 8 8 16 4c8 4 10 16 0 24z M16 28V11",
+        ["pin"] = "M16 29s-9-9-9-16a9 9 0 1 1 18 0c0 7-9 16-9 16z M13 13a3 3 0 1 0 6 0a3 3 0 1 0-6 0",
     };
-    static readonly Color Beast = Look.Parse("#FF6BB0"), Memory = Look.Parse("#F7D77A"), Fairy = Look.Parse("#F59CFF");
-    static readonly Color Todo = Look.Parse("#FF9A3C"), DoneC = Look.Parse("#4FD2FF"), Gold = Look.Parse("#FFD45E"), Grey = Look.Parse("#7C8A7A");
-    const double KorokIconZoom = 6;
+    static readonly Color DoneC = Look.Parse("#4FD2FF");
+    const double KorokMinZoom = 4;
 
     readonly MapCanvas canvas = new();
     readonly TextBlock coords = Ui.Text("—", "faint mono");
@@ -147,14 +145,9 @@ public sealed class MapScreen : ViewBase
         }
         foreach (var k in App.Data.Koroks)
         {
-            // a dot when zoomed out, the game's icon when zoomed in
-            var dot = new MapItem { X = k.X, Z = k.Z, Id = k.Id, Tag = k, Shape = MarkShape.Circle, Size = 8, MaxZoom = useGame ? KorokIconZoom - 0.01 : double.PositiveInfinity };
-            byLayer["korok"].Add(dot); canvas.Items.Add(dot);
-            if (useGame)
-            {
-                var icon = new MapItem { X = k.X, Z = k.Z, Id = k.Id, Tag = k, Shape = MarkShape.Icon, Size = 22, MinZoom = KorokIconZoom };
-                byLayer["korok"].Add(icon); canvas.Items.Add(icon);
-            }
+            // the same icon at every zoom; hidden only when zoomed all the way out, where 900 would cover the map
+            var icon = new MapItem { X = k.X, Z = k.Z, Id = k.Id, Tag = k, Shape = MarkShape.Icon, Size = 16, MinZoom = KorokMinZoom };
+            byLayer["korok"].Add(icon); canvas.Items.Add(icon);
         }
         canvas.RaceLines.Clear();
         raceLines.Clear();
@@ -174,9 +167,8 @@ public sealed class MapScreen : ViewBase
         byLayer["pins"].Clear();
         foreach (var p in pins)
         {
-            var it = new MapItem { X = p.X, Z = p.Z, Id = "pin", Tag = p, Size = 26 };
-            if (useGame && Icons.Tinted(GameIcon["pin"], Look.Parse("#FF5D5D")) is { } b) { it.Shape = MarkShape.Icon; it.Icon = b; it.Outline = Icons.Outline(GameIcon["pin"]); }
-            else { it.Shape = MarkShape.Circle; it.Fill = Brushes.White; it.Size = 14; }
+            var it = new MapItem { X = p.X, Z = p.Z, Id = "pin", Tag = p, Size = 24, Shape = MarkShape.Icon,
+                Icon = Icons.Drawn(Glyph["pin"], Look.Parse(PinColor)), Outline = Icons.DrawnOutline(Glyph["pin"]) };
             byLayer["pins"].Add(it); canvas.Items.Add(it);
         }
     }
@@ -219,59 +211,34 @@ public sealed class MapScreen : ViewBase
 
     void Style(MapItem it, bool done)
     {
-        if (it.Tag is Korok)
-        {
-            if (it.Shape == MarkShape.Icon) { it.Icon = Icons.Tinted(GameIcon["korok"], done ? Grey : Gold); it.Outline = Icons.Outline(GameIcon["korok"]); }
-            else it.Fill = new SolidColorBrush(done ? Grey : Gold, done ? 0.5 : 1);
-            return;
-        }
-        if (it.Tag is not Marker m) return;
-        if (useGame && LayerIcon(m, done) is { } own)
-        {
-            it.Shape = MarkShape.Icon;
-            it.Icon = own.icon; it.Outline = own.outline;
-            it.Size = m.Type == "divine_beast" ? 34 : 24;
-            if (it.Icon != null) return;
-        }
-        if (useGame && GameIcon.TryGetValue(m.Type, out var name))
-        {
-            it.Shape = MarkShape.Icon;
-            it.Size = m.Type switch { "tower" => 32, "shrine" or "shrine_dlc" or "castle" => 30, "lab" => 26, "stable" => 24, _ => 22 };
-            if (Boxed.Contains(m.Type)) { it.Icon = Icons.Plain(name); it.Outline = null; }
-            else
-            {
-                var c = m.Type is "shrine" or "shrine_dlc" or "tower" ? (done ? DoneC : Todo) : Look.Parse("#E8F4F8");
-                it.Icon = Icons.Tinted(name, c); it.Outline = Icons.Outline(name);
-            }
-            if (it.Icon != null) return;
-        }
-        it.Shape = m.Type is "shrine" or "shrine_dlc" ? MarkShape.Diamond : MarkShape.Circle;
-        var color = Layers.First(l => l.types.Contains(m.Type)).color;
-        it.Fill = new SolidColorBrush(Look.Parse(done ? "#4FD2FF" : color), done ? 0.55 : 1);
-        it.Size = m.Type is "divine_beast" ? 20 : m.Type is "shrine" or "shrine_dlc" or "tower" or "great_fairy" ? 16 : 11;
+        string? type = it.Tag switch { Korok => "korok", Marker m => m.Type, _ => null };
+        if (type == null || !Glyph.TryGetValue(type, out var glyph)) return;
+        it.Shape = MarkShape.Icon;
+        it.Icon = Icons.Drawn(glyph, done ? DoneC : ColorOf(type));
+        it.Outline = Icons.DrawnOutline(glyph);
+        it.Size = SizeOf(type);
+        if (type == "landmark") it.MinZoom = 5;  // small places only once zoomed in, as on the TOTK map
     }
 
-    /// <summary>A Divine Beast's own icon, or the drawn one for a memory spot or Great Fairy (null for the rest).</summary>
-    static (Bitmap? icon, Bitmap? outline)? LayerIcon(Marker m, bool done)
+    /// <summary>The colour a kind of marker has while not done.</summary>
+    static Color ColorOf(string type) => Look.Parse(type switch
     {
-        if (m.Type == "divine_beast" && BeastIcon.TryGetValue(m.Id, out var beast))
-            return (Icons.Tinted(beast, done ? DoneC : Beast), Icons.Outline(beast));
-        if (DrawnIcon.TryGetValue(m.Type, out var path))
-            return (Icons.Drawn(path, done ? DoneC : m.Type == "memory" ? Memory : Fairy), Icons.DrawnOutline(path));
-        return null;
-    }
+        "pin" => PinColor,
+        _ => Layers.FirstOrDefault(l => l.id == type || l.types.Contains(type)).color ?? "#E8F4F8",
+    });
+
+    static double SizeOf(string type) => type switch
+    {
+        "divine_beast" => 30, "shrine" or "shrine_dlc" or "tower" or "castle" => 24, "great_fairy" or "memory" => 22,
+        "korok" => 16, "landmark" => 14, _ => 20,
+    };
 
     /// <summary>The icon a layer's row shows: the same one the map draws for that layer (not yet done).</summary>
-    Bitmap? RowIcon(string layer) => layer switch
+    static Bitmap? RowIcon(string layer) => layer switch
     {
-        "shrine" or "shrine_dlc" or "tower" => Icons.Tinted(GameIcon[layer], Todo),
-        "korok" => Icons.Tinted(GameIcon["korok"], Gold),
-        "divine_beast" => Icons.Tinted(BeastIcon["RemainsWater"], Beast),
-        "memory" => Icons.Drawn(DrawnIcon["memory"], Memory),
-        "great_fairy" => Icons.Drawn(DrawnIcon["great_fairy"], Fairy),
-        "places" => Icons.Plain(GameIcon["village"]),
-        "pins" => Icons.Tinted(GameIcon["pin"], Look.Parse("#FF5D5D")),
-        _ => null,
+        "places" => Icons.Drawn(Glyph["village"], ColorOf("village")),
+        "pins" => Icons.Drawn(Glyph["pin"], ColorOf("pin")),
+        _ => Glyph.TryGetValue(layer, out var g) ? Icons.Drawn(g, ColorOf(layer)) : null,
     };
 
     void DrawLayerList()
@@ -290,8 +257,8 @@ public sealed class MapScreen : ViewBase
                 Restyle();
             };
             // the map's own icon for the layer; a coloured dot only if the icons aren't there
-            Control swatch = useGame && RowIcon(id) is { } icon
-                ? new Image { Source = icon, Width = id is "memory" or "great_fairy" or "places" ? 20 : 30, Height = id is "memory" or "great_fairy" or "places" ? 20 : 30, Stretch = Stretch.Uniform, Margin = new Thickness(-4) }
+            Control swatch = RowIcon(id) is { } icon
+                ? new Image { Source = icon, Width = 20, Height = 20, Stretch = Stretch.Uniform }
                 : new Border { Width = 11, Height = 11, CornerRadius = new CornerRadius(6), Background = new SolidColorBrush(Look.Parse(color)), BoxShadow = BoxShadows.Parse($"0 0 6 0 {color}") };
             var g = new Grid { ColumnDefinitions = new ColumnDefinitions("Auto,28,*,Auto") };
             g.Children.Add(cb);
