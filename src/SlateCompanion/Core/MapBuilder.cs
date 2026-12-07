@@ -49,6 +49,30 @@ public sealed class MapBuilder
         File.Exists(Path.Combine(dir, "Pack", "Bootup.pack"));
 
     /// <summary>A romfs from the player's choice, or from a Savage Wind folder (its extracted/romfs).</summary>
+    /// <summary>
+    /// Breath of the Wild's game files on this PC: the folder chosen or found before, else the data folder of a copy of
+    /// Savage Wind the launchers know (Recomp Launcher, Quiver), so the 3D Link, the pot and save conversion find them
+    /// even when the first start used one of those without writing a folder down.
+    /// </summary>
+    public static string? GameRomfs()
+    {
+        var s = App.Progress.Settings;
+        if (FindRomfs(s.GameFilesFolder, s.SavageWindFolders) is { } r) return r;
+        // (the launchers' lists are read at most every half minute: the inventory asks on every redraw)
+        if (DateTime.UtcNow - launcherAt < TimeSpan.FromSeconds(30)) return launcherRomfs;
+        launcherAt = DateTime.UtcNow;
+        launcherRomfs = null;
+        try
+        {
+            foreach (var i in Launcher.FindInstalls(s))
+                if (FindRomfs(i.DataRoot, []) is { } l) return launcherRomfs = l;
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException) { }
+        return null;
+    }
+    static DateTime launcherAt;
+    static string? launcherRomfs;
+
     public static string? FindRomfs(string? chosen, IEnumerable<string> savageWindFolders)
     {
         foreach (var c in new[] { chosen, chosen == null ? null : Path.Combine(chosen, "romfs"), chosen == null ? null : Path.Combine(chosen, "extracted", "romfs") })

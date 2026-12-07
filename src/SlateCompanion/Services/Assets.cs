@@ -57,7 +57,7 @@ public static class Assets
         if (!On) return Task.FromResult(false);
         var path = Path.Combine(Folder, "cook", "pot.png");
         if (File.Exists(path)) return Task.FromResult(true);
-        var romfs = MapBuilder.FindRomfs(App.Progress.Settings.GameFilesFolder, App.Progress.Settings.SavageWindFolders);
+        var romfs = MapBuilder.GameRomfs();
         if (romfs == null) return Task.FromResult(false);
         return potJob ??= Task.Run(() => MapBuilder.RenderPot(romfs, path));
     }

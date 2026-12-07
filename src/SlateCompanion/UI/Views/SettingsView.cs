@@ -183,7 +183,7 @@ public sealed class SettingsView : ViewBase
     void DrawMap()
     {
         var b = App.MapBuilder;
-        var romfs = MapBuilder.FindRomfs(App.Progress.Settings.GameFilesFolder, App.Progress.Settings.SavageWindFolders);
+        var romfs = MapBuilder.GameRomfs();
         var s = Ui.Stack(8, Ui.Text("FROM YOUR GAME FILES", "h2"),
             Ui.Text("Slate Companion can take the map, its icons, every item picture, the compendium photos, your memory photos and the in-game names, descriptions and quest log from your own copy of the game. It is built once (under a minute) and kept in Slate Companion's folder; your game files are only read, and nothing is ever sent anywhere.", "muted"));
         if (b.State == "building")

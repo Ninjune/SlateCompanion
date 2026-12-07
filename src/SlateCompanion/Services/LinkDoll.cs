@@ -20,7 +20,7 @@ public static class LinkDoll
 
     static string Folder => Path.Combine(App.MapBuilder.Folder, "doll");
 
-    static string? Romfs => MapBuilder.FindRomfs(App.Progress.Settings.GameFilesFolder, App.Progress.Settings.SavageWindFolders);
+    static string? Romfs => MapBuilder.GameRomfs();
 
     public static bool Available => !Program.Demo && Romfs != null;
 

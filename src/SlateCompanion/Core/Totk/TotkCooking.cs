@@ -49,6 +49,38 @@ public static class TotkCooking
         return CookingData.Load(ing, rec);
     }
 
+    /// <summary>The pot's picture, kept next to the pot's data (cooking/pot.png).</summary>
+    public static string PotPicture(string gameFolder) => Path.Combine(Folder(gameFolder), "pot.png");
+
+    /// <summary>
+    /// The game's own picture of the pot Link cooks in (the Zonai Portable Pot over its fire, the 1080-pixel picture
+    /// of the Zonai devices screen), cut to the pot and kept as cooking/pot.png. False when the game files aren't there.
+    /// </summary>
+    public static bool EnsurePot(string gameFolder, string? installFolder)
+    {
+        var file = PotPicture(gameFolder);
+        if (File.Exists(file)) return true;
+        using var f = TotkFiles.Open(installFolder);
+        if (f == null) return false;
+        var t = TotkTex.Load(f, "UI/Tex/SpecialParts/SpObj_CookSetOnFire_A_01.bntx.zs") ?? TotkTex.Load(f, "UI/Tex/Icon/SpObj_CookSetOnFire_A_01.bntx.zs");
+        if (t is not { } tex) return false;
+        // cut to what isn't see-through, with a little room around it
+        int x0 = tex.w, y0 = tex.h, x1 = -1, y1 = -1;
+        for (int y = 0; y < tex.h; y++)
+            for (int x = 0; x < tex.w; x++)
+                if (tex.rgba[(y * tex.w + x) * 4 + 3] > 8) { x0 = Math.Min(x0, x); y0 = Math.Min(y0, y); x1 = Math.Max(x1, x); y1 = Math.Max(y1, y); }
+        if (x1 < 0) return false;
+        int pad = Math.Max(4, (x1 - x0) / 40);
+        x0 = Math.Max(0, x0 - pad); y0 = Math.Max(0, y0 - pad); x1 = Math.Min(tex.w - 1, x1 + pad); y1 = Math.Min(tex.h - 1, y1 + pad);
+        int w = x1 - x0 + 1, h = y1 - y0 + 1;
+        var cut = new byte[w * h * 4];
+        for (int y = 0; y < h; y++) Buffer.BlockCopy(tex.rgba, ((y0 + y) * tex.w + x0) * 4, cut, y * w * 4, w * 4);
+        TotkTex.Save(cut, w, h, file + ".tmp.png");
+        File.Move(file + ".tmp.png", file, true);
+        Log.Info($"TOTK cooking pot picture made ({w}x{h})");
+        return true;
+    }
+
     sealed record Recipes(RecipeTable Table, List<Dish> Dishes, CookingSystem System);
 
     static (List<Ingredient>, Recipes) Build(TotkFiles f, TotkData data)

@@ -609,14 +609,8 @@ public sealed class TkInventory : ViewBase
             if (EquipEdits) Drag.Target(card, d => PouchOf(d) is { } it && Equipment.SlotOf(it.Id) == slotId, d => { var it = PouchOf(d)!; Equip(new() { [slotId] = it.Index }, new() { [slotId] = it.Id }); });
             return card;
         }
-        // an original line drawing of Link's outline (not game artwork)
-        var figure = new Avalonia.Controls.Shapes.Path
-        {
-            Data = Geometry.Parse("M50 8a13 13 0 1 0 0.01 0z M38 20l-6 -6 M62 20l6 -6 M35 40h30l8 52H27z M35 44l-16 44 M65 44l16 44 M19 88l-3 8 M81 88l3 8 M40 92l-4 86 M60 92l4 86 M36 178h-8 M64 178h8 M50 92v30"),
-            Stroke = Ui.Brush("Glow"), StrokeThickness = 2.2, StrokeLineCap = PenLineCap.Round, StrokeJoin = PenLineJoin.Round,
-            Stretch = Stretch.Uniform, Width = 150, Height = 290, Opacity = 0.85,
-        };
-        var mid = new Border { Padding = new Thickness(24, 0), VerticalAlignment = VerticalAlignment.Center, Child = figure };
+        // (Link in 3D needs Tears of the Kingdom's models, which are packed in a way the app can't read yet)
+        var mid = new Border { Width = 48 };
         var left = Ui.Stack(0, Slot("Weapon", false), Slot("Shield", false), Slot("Bow", false), Slot("Arrow", false));
         var right = Ui.Stack(0, Slot("Head", true), Slot("Upper", true), Slot("Lower", true));
         right.VerticalAlignment = VerticalAlignment.Center;
@@ -828,6 +822,7 @@ public sealed class TkCooking : ViewBase
                 pot = new CookingPot(new PotSource
                 {
                     Data = data, Icon = (id, _) => Tk.Icon(id), Desc = id => Tk.D.Item(id)?.Desc,
+                    Pot = () => PotBitmap(folder), EnsurePot = () => Task.Run(() => TotkCooking.EnsurePot(folder, install)),
                     EffectLabel = e => char.ToUpperInvariant(e[0]) + e[1..] + (Meaning.TryGetValue(e, out var m) ? $" ({m})" : ""),
                     Carried = id => Tk.P.Save == null ? null : id == "" ? 0 : Tk.P.Pouch("Material").Where(m => m.Id == id).Sum(m => m.Count),
                     Note = "Tears of the Kingdom's own ingredient values, recipe table and cooking constants, with the cooking steps of Breath of the Wild's pot. Not yet checked against results cooked in the game.",
@@ -839,6 +834,14 @@ public sealed class TkCooking : ViewBase
             }
             if (group == "pot") Draw();
         }));
+    }
+
+    static Bitmap? potBitmap;
+    static Bitmap? PotBitmap(string folder)
+    {
+        if (potBitmap != null) return potBitmap;
+        var f = TotkCooking.PotPicture(folder);
+        try { return potBitmap = File.Exists(f) ? new Bitmap(f) : null; } catch (Exception) { return null; }
     }
 
     static Control Detail(TkCookRow r)

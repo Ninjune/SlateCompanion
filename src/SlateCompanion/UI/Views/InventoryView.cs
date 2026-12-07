@@ -170,19 +170,19 @@ public sealed class InventoryView : ViewBase
             return card;
         }
 
-        // an original line drawing of Link's outline (not game artwork)
+        // the space Link takes, with a word on why he isn't there (yet)
         // (a new one each time: a control can only be in one place)
-        Control Figure() => new Avalonia.Controls.Shapes.Path
+        Control Figure(string? text = null)
         {
-            Data = Geometry.Parse("M50 8a13 13 0 1 0 0.01 0z M38 20l-6 -6 M62 20l6 -6 M35 40h30l8 52H27z M35 44l-16 44 M65 44l16 44 M19 88l-3 8 M81 88l3 8 M40 92l-4 86 M60 92l4 86 M36 178h-8 M64 178h8 M50 92v30"),
-            Stroke = Ui.Brush("Glow"), StrokeThickness = 2.2, StrokeLineCap = PenLineCap.Round, StrokeJoin = PenLineJoin.Round,
-            Stretch = Stretch.Uniform, Width = 150, Height = 290, Opacity = 0.85,
-        };
+            var t = Ui.Text(text ?? (LinkDoll.Available ? "Link couldn't be drawn this time." : "Link is drawn here from your game files once they're set up (Settings)."), "faint small");
+            t.TextWrapping = TextWrapping.Wrap; t.TextAlignment = TextAlignment.Center; t.VerticalAlignment = VerticalAlignment.Center;
+            return new Border { Width = 220, Height = 330, Child = t };
+        }
         var mid = new Border { Padding = new Thickness(24, 0), VerticalAlignment = VerticalAlignment.Center };
         // Link himself, in this gear, from the player's game files: live 3D on the graphics card (drag to turn him),
         // or a still picture from the software renderer when drawing in software or if OpenGL can't start. The
         // outline stands in while he's being prepared, or if he can't be drawn at all.
-        Control Waiting(string text) => Ui.Stack(6, Figure(), Ui.Text(text, "faint small"));
+        Control Waiting(string text) => Figure(text);
         mid.Child = Figure();
         if (LinkDoll.Available)
         {

@@ -119,8 +119,10 @@ public sealed class CookingPot
             canvas.Children.Add(new Image { Source = pic, Width = W, Height = H, Stretch = Stretch.Uniform });
         else
         {
-            canvas.Children.Add(DrawnPot(W));
-            // the game's pot, once drawn (a moment, the first time); redrawn only if the picture can now be shown
+            var wait = Ui.Text(src.EnsurePot != null ? "Getting the pot from your game files…" : "The pot is shown once your game files are set up.", "faint small");
+            Canvas.SetLeft(wait, 0); Canvas.SetTop(wait, H / 2); wait.Width = W; wait.TextAlignment = TextAlignment.Center;
+            canvas.Children.Add(wait);
+            // the game's pot, once made (a moment, the first time); redrawn only if the picture can now be shown
             if (src.EnsurePot is { } ensure)
                 _ = ensure().ContinueWith(t => Avalonia.Threading.Dispatcher.UIThread.Post(() => { if (t.IsCompletedSuccessfully && t.Result && src.Pot() != null) redraw(); }));
         }
@@ -144,44 +146,6 @@ public sealed class CookingPot
         var target = new Border { Child = Ui.Stack(4, canvas, hint), Padding = new Thickness(8), CornerRadius = new CornerRadius(18), BorderThickness = new Thickness(1.5), BorderBrush = Brushes.Transparent, HorizontalAlignment = HorizontalAlignment.Center, Background = Brushes.Transparent };
         Drag.Target(target, d => d.StartsWith("ing:", StringComparison.Ordinal) && Pot.Count < 5, d => Add(d[4..]));
         return target;
-    }
-
-    /// <summary>A cooking pot drawn by the app, in the look's colours: a round iron pot over a fire, for when the game's own can't be shown.</summary>
-    static Control DrawnPot(double w)
-    {
-        var g = new Canvas { Width = w, Height = 300 };
-        var glow = Ui.Brush("Glow");
-        var iron = new LinearGradientBrush
-        {
-            StartPoint = new RelativePoint(0, 0, RelativeUnit.Relative), EndPoint = new RelativePoint(1, 1, RelativeUnit.Relative),
-            GradientStops = { new GradientStop(Look.Parse("#3A4447"), 0), new GradientStop(Look.Parse("#1A2022"), 0.6), new GradientStop(Look.Parse("#0C1011"), 1) },
-        };
-        void Add(string data, IBrush? fill, IBrush? stroke, double thick = 0)
-            => g.Children.Add(new Avalonia.Controls.Shapes.Path { Data = Geometry.Parse(data), Fill = fill, Stroke = stroke, StrokeThickness = thick, StrokeLineCap = PenLineCap.Round, StrokeJoin = PenLineJoin.Round });
-        // legs, logs and fire
-        Add("M130 228 L108 286 M250 228 L272 286", null, new SolidColorBrush(Look.Parse("#2A3133")), 9);
-        Add("M136 292 L244 270 M136 270 L244 292", null, new SolidColorBrush(Look.Parse("#5A3A22")), 10);
-        IBrush Flame() => new LinearGradientBrush
-        {
-            StartPoint = new RelativePoint(0.5, 1, RelativeUnit.Relative), EndPoint = new RelativePoint(0.5, 0, RelativeUnit.Relative),
-            GradientStops = { new GradientStop(Look.Parse("#FFD86B"), 0), new GradientStop(Look.Parse("#FF8A2B"), 0.45), new GradientStop(Look.Parse("#D8361C"), 1) },
-        };
-        Add("M162 284 C150 284 146 272 152 262 C156 256 160 254 162 244 C166 254 170 258 172 264 C176 274 172 284 162 284 Z", Flame(), null);
-        Add("M218 284 C208 284 204 272 210 262 C214 256 216 254 218 244 C222 254 226 258 228 264 C232 274 228 284 218 284 Z", Flame(), null);
-        Add("M190 286 C174 286 166 270 174 256 C180 246 186 242 190 228 C194 242 202 248 206 256 C214 270 206 286 190 286 Z", Flame(), null);
-        // the bowl
-        Add("M70 112 C70 210 120 246 190 246 C260 246 310 210 310 112 Z", iron, new SolidColorBrush(Look.Parse("#050708")), 2);
-        // the soup and the rim
-        Add("M78 112 C78 98 302 98 302 112 C302 126 78 126 78 112 Z", new SolidColorBrush(Look.Parse("#C9873A")), null);
-        Add("M62 112 C62 92 318 92 318 112 C318 132 62 132 62 112 Z", null, new SolidColorBrush(Look.Parse("#4B5558")), 7);
-        // handles and a glint in the look's colour
-        Add("M62 118 C40 118 40 146 66 144 M318 118 C340 118 340 146 314 144", null, new SolidColorBrush(Look.Parse("#4B5558")), 6);
-        Add("M100 150 C108 190 130 214 162 226", null, glow, 2.5);
-        g.Children[^1].Opacity = 0.55;
-        // steam
-        Add("M150 86 C140 70 160 60 150 44 M190 80 C180 62 200 52 190 34 M230 86 C220 70 240 60 230 44", null, new SolidColorBrush(Look.Parse("#9FB7BD")), 3);
-        g.Children[^1].Opacity = 0.45;
-        return g;
     }
 
     Control Result()

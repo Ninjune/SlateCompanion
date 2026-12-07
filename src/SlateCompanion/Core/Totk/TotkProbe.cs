@@ -92,6 +92,13 @@ public static class TotkProbe
                 if (parts.Length < 2) foreach (var k in sarc.Keys.OrderBy(k => k)) Console.WriteLine(k);
                 else Console.WriteLine(System.Text.Json.JsonSerializer.Serialize(Byml.Parse(sarc[parts[1]]), new System.Text.Json.JsonSerializerOptions { WriteIndented = true }));
             }
+            else if (what.StartsWith("raw:"))
+            {
+                // raw:<file>: the file as it is (unpacked if .zs), saved into the out folder
+                var b = f.Read(what[4..]);
+                File.WriteAllBytes(Path.Combine(outDir, Path.GetFileName(what[4..])), b);
+                Console.WriteLine($"{what[4..]}: {b.Length} bytes");
+            }
             else if (what.StartsWith("byml:"))
             {
                 var o = Byml.Parse(f.Read(what[5..]));

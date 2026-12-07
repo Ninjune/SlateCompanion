@@ -293,7 +293,7 @@ public sealed class SetupOverlay : Border
             {
                 var g = new Grid { ColumnDefinitions = new ColumnDefinitions("*,Auto") };
                 g.Children.Add(Ui.Stack(2, Ui.Text("Breath of the Wild game files", "h3"), Ui.Text(Ui.ShortPath(r), "faint mono")));
-                var use = Ui.Button("Use these", () => Start(r), "primary");
+                var use = Ui.Button("Use these", () => { App.Progress.SaveSettings(x => x.GameFilesFolder ??= r); Start(r); }, "primary");
                 use.VerticalAlignment = VerticalAlignment.Center;
                 Grid.SetColumn(use, 1); g.Children.Add(use);
                 list.Children.Add(Ui.Panel(g, "panel glow"));

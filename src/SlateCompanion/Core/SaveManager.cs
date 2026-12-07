@@ -240,7 +240,7 @@ public static class SaveManager
     {
         var p = Path.Combine(sw.DataRoot, "extracted", "romfs", "Pack", "Bootup.pack");
         if (File.Exists(p)) return p;
-        var app = MapBuilder.FindRomfs(App.Progress.Settings.GameFilesFolder, App.Progress.Settings.SavageWindFolders);
+        var app = MapBuilder.GameRomfs();
         if (app != null && File.Exists(Path.Combine(app, "Pack", "Bootup.pack"))) return Path.Combine(app, "Pack", "Bootup.pack");
         throw new SaveException("Your game files are needed", "Converting a Wii U save uses the flag tables in your own game files (Pack/Bootup.pack). Set this copy of Savage Wind up with its game files first.");
     }
